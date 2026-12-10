@@ -1,0 +1,133 @@
+package org.example.clinic.service;
+
+import org.example.clinic.dao.AppointmentDao;
+import org.example.clinic.entity.Appointment;
+import org.example.clinic.entity.AppointmentStatus;
+import org.example.clinic.observer.AppointmentObserver;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+
+/**
+ * AppointmentServiceImpl — Subject in the Observer Pattern.
+ * Fires registered observers whenever appointment status changes.
+ */
+@Service
+public class AppointmentServiceImpl implements AppointmentService {
+
+    private final AppointmentDao appointmentDao;
+
+    // Observer Pattern — list of observers registered to this subject
+    private final List<AppointmentObserver> observers;
+
+    public AppointmentServiceImpl(AppointmentDao appointmentDao,
+                    List<AppointmentObserver> observers) {
+        this.appointmentDao = appointmentDao;
+        // Spring injects all AppointmentObserver beans automatically
+        this.observers = observers != null ? observers : new ArrayList<>();
+    }
+
+    // ── Observer Pattern: notify all registered observers ────────────────────
+    private void notifyObservers(Appointment appointment,
+                                AppointmentStatus oldStatus,
+                                AppointmentStatus newStatus) {
+        for (AppointmentObserver observer : observers) {
+            observer.onStatusChanged(appointment, oldStatus, newStatus);
+        }
+    }
+
+    // ── CRUD / Business Operations ────────────────────────────────────────────
+
+    @Override
+    @Transactional
+    public Appointment book(Appointment appointment) {
+        appointment.setStatus(AppointmentStatus.PENDING);
+        appointmentDao.save(appointment);
+        return appointment;
+    }
+
+    @Override
+    @Transactional
+    public Appointment bookAwaitingPayment(Appointment appointment) {
+        appointment.setStatus(AppointmentStatus.APPROVED_AWAITING_PAYMENT);
+        appointmentDao.save(appointment);
+        return appointment;
+    }
+
+    @Override
+    @Transactional
+    public void confirm(Integer appointmentId) {
+        changeStatus(appointmentId, AppointmentStatus.CONFIRMED);
+    }
+
+    @Override
+    @Transactional
+    public void cancel(Integer appointmentId) {
+        changeStatus(appointmentId, AppointmentStatus.CANCELLED);
+    }
+
+    @Override
+    @Transactional
+    public void done(Integer appointmentId) {
+        changeStatus(appointmentId, AppointmentStatus.DONE);
+    }
+
+    @Override
+    @Transactional
+    public void requestReschedule(Integer appointmentId) {
+        changeStatus(appointmentId, AppointmentStatus.PENDING_RESCHEDULE);
+    }
+
+    @Override
+    public void update(Appointment appointment) {
+        appointmentDao.update(appointment);
+    }
+
+    @Override
+    public Optional<Appointment> findById(Integer id) {
+        return appointmentDao.findById(id);
+    }
+
+    @Override
+    public List<Appointment> findAll() {
+        return appointmentDao.findAll();
+    }
+
+    @Override
+    public List<Appointment> findByPatientId(Integer patientId) {
+        return appointmentDao.findByPatientId(patientId);
+    }
+
+    @Override
+    public List<Appointment> findByDoctorId(Integer doctorId) {
+        return appointmentDao.findByDoctorId(doctorId);
+    }
+
+    @Override
+    public List<Appointment> findByDateAndDoctorId(LocalDate date, Integer doctorId) {
+        return appointmentDao.findByDateAndDoctorId(date, doctorId);
+    }
+
+    @Override
+    public List<Appointment> findByStatus(AppointmentStatus status) {
+        return appointmentDao.findByStatus(status);
+    }
+
+    // ── Private helpers ───────────────────────────────────────────────────────
+
+    private void changeStatus(Integer appointmentId, AppointmentStatus newStatus) {
+        Appointment appointment = appointmentDao.findById(appointmentId)
+                .orElseThrow(() -> new IllegalArgumentException("Appointment not found: " + appointmentId));
+
+        AppointmentStatus oldStatus = appointment.getStatus();
+        appointmentDao.updateStatus(appointmentId, newStatus);
+        appointment.setStatus(newStatus);
+
+        // Observer Pattern — fire all registered observers
+        notifyObservers(appointment, oldStatus, newStatus);
+    }
+}

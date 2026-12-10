@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <meta name="description" content="Write Medical Record — ClinicIS"/>
+  <title>Medical Record — ClinicIS</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous"/>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet"/>
+  <th:block th:replace="~{layout/base :: headLinks}"></th:block>
+  <link rel="stylesheet" th:href="@{/css/clinic.css}"/>
+</head>
+<body>
+<div class="app-layout">
+  <th:block th:insert="~{layout/base :: sidebar(${user}, 'appointments', ${unreadCount})}"></th:block>
+  <div class="main-content">
+    <th:block th:insert="~{layout/base :: topbar('Medical Record', ${unreadCount})}"></th:block>
+    <main class="page-content">
+      <div class="alert alert-success" th:if="${successMsg}" th:text="${successMsg}"></div>
+      <div class="alert alert-error" th:if="${errorMsg}" th:text="${errorMsg}"></div>
+
+      <div class="page-header">
+        <div>
+          <h1>Medical Record</h1>
+          <p>Appointment #<span th:text="${appointment.id}">1</span></p>
+        </div>
+        <a th:href="@{/doctor/appointments}" class="btn btn-secondary">← Back to Schedule</a>
+      </div>
+
+      <div th:if="${existingRecord != null}" class="alert alert-warning">
+        <i class="las la-exclamation-triangle"></i> A medical record already exists for this appointment. Shown below (read-only).
+      </div>
+
+      <!-- Patient info banner -->
+      <div class="card" style="margin-bottom:20px">
+        <div class="card-body">
+          <div class="grid-2">
+            <div class="d-flex">
+              <div class="avatar avatar-lg" style="flex-shrink:0"
+                   th:text="${#strings.substring(appointment.patientName ?: 'P', 0, 1)}">P</div>
+              <div>
+                <p class="form-label">Patient</p>
+                <p style="font-weight:700;font-size:16px;color:var(--hd-dark)"
+                   th:text="${appointment.patientName ?: 'Patient #' + appointment.patientId}">—</p>
+              </div>
+            </div>
+            <div>
+              <p class="form-label">Date &amp; Time</p>
+              <p style="font-weight:600;color:var(--hd-dark)"
+                 th:text="${appointment.date} + ' at ' + ${appointment.displayTime}">—</p>
+              <p class="text-muted" style="margin-top:4px" th:text="${appointment.type}">—</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" style="max-width:700px">
+        <div class="card-header">
+          <span class="card-title"><i class="las la-notes-medical"></i> Consultation Notes</span>
+          <span class="badge badge-confirmed" th:if="${existingRecord != null}">Recorded</span>
+          <span class="badge badge-pending" th:if="${existingRecord == null}">Pending</span>
+        </div>
+        <div class="card-body">
+
+          <!-- Existing record: read-only display -->
+          <div th:if="${existingRecord != null}">
+            <div class="form-group">
+              <p class="form-label">Chief Complaint</p>
+              <div style="padding:12px 16px;background:var(--hd-bg);border-radius:var(--radius-sm);
+                          border:0.5px solid var(--hd-border)"
+                   th:text="${existingRecord.complaint}">—</div>
+            </div>
+            <div class="form-group">
+              <p class="form-label">Diagnosis</p>
+              <div style="padding:12px 16px;background:var(--hd-bg);border-radius:var(--radius-sm);
+                          border:0.5px solid var(--hd-border);font-weight:600;color:var(--hd-dark)"
+                   th:text="${existingRecord.diagnosis}">—</div>
+            </div>
+            <div class="form-group" th:if="${existingRecord.notes}">
+              <p class="form-label">Additional Notes</p>
+              <div style="padding:12px 16px;background:var(--hd-bg);border-radius:var(--radius-sm);
+                          border:0.5px solid var(--hd-border);color:var(--hd-muted)"
+                   th:text="${existingRecord.notes}">—</div>
+            </div>
+            <div class="form-group" th:if="${existingRecord.prescription != null}">
+              <p class="form-label">Prescription</p>
+              <div th:each="item : ${existingRecord.prescription.items}" style="padding:10px 0;border-bottom:1px solid var(--hd-border)">
+                <strong th:text="${item.medicineName ?: 'Medicine #' + item.medicineId}">Medicine</strong>
+                <span th:text="' · ' + ${item.quantity} + ' ' + ${item.medicineUnit} + ' · ' + ${item.dosageInstructions}">—</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- New record form -->
+          <form th:if="${existingRecord == null}"
+                th:action="@{/doctor/appointments/{id}/record(id=${appointment.id})}" method="post">
+            <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+
+            <div class="form-group">
+              <label class="form-label" for="complaint">Chief Complaint <span style="color:var(--hd-red)">*</span></label>
+              <textarea id="complaint" name="complaint" class="form-control" rows="3" required
+                        placeholder="Patient's main complaint or reason for visit…"></textarea>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="diagnosis">Diagnosis <span style="color:var(--hd-red)">*</span></label>
+              <textarea id="diagnosis" name="diagnosis" class="form-control" rows="3" required
+                        placeholder="Your clinical diagnosis…"></textarea>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="notes">Additional Notes <span class="text-muted">(optional)</span></label>
+              <textarea id="notes" name="notes" class="form-control" rows="2"
+                        placeholder="Treatment plan, medication recommendations, follow-up instructions…"></textarea>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label">Prescription medicines <span class="text-muted">(optional)</span></label>
+              <p class="text-muted" style="margin-bottom:10px">Choose medicines and enter the quantity and patient instructions. The pharmacy checks stock and creates the payment invoice after you save.</p>
+              <div id="medicine-rows">
+                <div class="grid-3 medicine-row" style="align-items:end;margin-bottom:10px">
+                  <div>
+                    <label class="form-label">Medicine</label>
+                    <select name="medicineIds" class="form-control">
+                      <option value="">— No medicine —</option>
+                      <option th:each="m : ${medicines}" th:value="${m.id}" th:text="${m.name + ' · ' + m.unit + ' · stock ' + (m.stock - m.reservedStock)}">Medicine</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label class="form-label">Quantity</label>
+                    <input name="quantities" type="number" min="1" class="form-control" placeholder="e.g. 10"/>
+                  </div>
+                  <div>
+                    <label class="form-label">Dosage / instructions</label>
+                    <input name="dosageInstructions" class="form-control" placeholder="e.g. 3x1 after meals"/>
+                  </div>
+                </div>
+              </div>
+              <button type="button" class="btn btn-secondary btn-sm" onclick="addMedicineRow()"><i class="las la-plus"></i> Add medicine</button>
+            </div>
+
+            <div style="display:flex;gap:10px;justify-content:flex-end;padding-top:8px">
+              <a th:href="@{/doctor/appointments}" class="btn btn-secondary">Cancel</a>
+              <button type="submit" class="btn btn-primary"><i class="las la-save"></i> Save Record</button>
+            </div>
+          </form>
+
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+<th:block th:insert="~{layout/base :: scripts}"></th:block>
+<script>
+  function addMedicineRow() {
+    const rows = document.getElementById('medicine-rows');
+    const copy = rows.querySelector('.medicine-row').cloneNode(true);
+    copy.querySelectorAll('select,input').forEach(field => field.value = '');
+    rows.appendChild(copy);
+  }
+</script>
+</body>
+</html>

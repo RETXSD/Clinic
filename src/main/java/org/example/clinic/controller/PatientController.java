@@ -1,0 +1,291 @@
+package org.example.clinic.controller;
+
+import org.example.clinic.entity.*;
+import org.example.clinic.service.*;
+import org.example.clinic.service.DeepSeekChatService;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.servlet.mvc.support.RedirectAttributes;
+
+import java.time.LocalDate;
+import java.util.List;
+
+/**
+ * PatientController — handles all patient-facing pages.
+ */
+@Controller
+@RequestMapping("/patient")
+public class PatientController {
+
+    private final UserService userService;
+    private final AppointmentService appointmentService;
+    private final DoctorService doctorService;
+    private final MedicalRecordService medicalRecordService;
+    private final NotificationService notificationService;
+    private final TransactionService transactionService;
+    private final DeepSeekChatService deepSeekChatService;
+    private final ClinicOfferingService clinicOfferingService;
+    private final PaymentOrderService paymentOrderService;
+    private final AppointmentSlotService appointmentSlotService;
+    private final AppointmentBookingService appointmentBookingService;
+
+    public PatientController(UserService userService,
+                             AppointmentService appointmentService,
+                             DoctorService doctorService,
+                             MedicalRecordService medicalRecordService,
+                             NotificationService notificationService,
+                             TransactionService transactionService,
+                             DeepSeekChatService deepSeekChatService,
+                             ClinicOfferingService clinicOfferingService,
+                             PaymentOrderService paymentOrderService,
+                             AppointmentSlotService appointmentSlotService,
+                             AppointmentBookingService appointmentBookingService) {
+        this.userService = userService;
+        this.appointmentService = appointmentService;
+        this.doctorService = doctorService;
+        this.medicalRecordService = medicalRecordService;
+        this.notificationService = notificationService;
+        this.transactionService = transactionService;
+        this.deepSeekChatService = deepSeekChatService;
+        this.clinicOfferingService = clinicOfferingService;
+        this.paymentOrderService = paymentOrderService;
+        this.appointmentSlotService = appointmentSlotService;
+        this.appointmentBookingService = appointmentBookingService;
+    }
+
+    // ── Helper: resolve current user ──────────────────────────────────────────
+    private User currentUser(UserDetails ud) {
+        return userService.findByEmail(ud.getUsername()).orElseThrow();
+    }
+
+    @GetMapping("/assistant")
+    public String assistant(@AuthenticationPrincipal UserDetails ud, Model model) {
+        User user = currentUser(ud);
+        model.addAttribute("user", user);
+        model.addAttribute("unreadCount", notificationService.countUnread(user.getId()));
+        model.addAttribute("chatbotConfigured", deepSeekChatService.isConfigured());
+        return "patient/assistant";
+    }
+
+    // ── Dashboard ─────────────────────────────────────────────────────────────
+    @GetMapping("/dashboard")
+    public String dashboard(@AuthenticationPrincipal UserDetails ud, Model model) {
+        User user = currentUser(ud);
+        List<Appointment> appointments = appointmentService.findByPatientId(user.getId());
+        int unread = notificationService.countUnread(user.getId());
+
+        model.addAttribute("user", user);
+        model.addAttribute("appointments", appointments);
+        model.addAttribute("unreadCount", unread);
+        model.addAttribute("upcomingCount", appointments.stream()
+                .filter(a -> a.getStatus() == AppointmentStatus.CONFIRMED && a.getDate().isAfter(LocalDate.now().minusDays(1)))
+                .count());
+        return "patient/dashboard";
+    }
+
+    // ── Appointments list ─────────────────────────────────────────────────────
+    @GetMapping("/appointments")
+    public String appointments(@AuthenticationPrincipal UserDetails ud, Model model) {
+        User user = currentUser(ud);
+        List<Appointment> appointments = appointmentService.findByPatientId(user.getId());
+        appointments.forEach(a -> a.setPaymentOrder(paymentOrderService.findAppointmentOrder(a.getId()).orElse(null)));
+        model.addAttribute("user", user);
+        model.addAttribute("appointments", appointments);
+        model.addAttribute("unreadCount", notificationService.countUnread(user.getId()));
+        return "patient/appointments";
+    }
+
+    // ── Book appointment ──────────────────────────────────────────────────────
+    @GetMapping("/appointments/book")
+    public String bookForm(@AuthenticationPrincipal UserDetails ud,
+                           @RequestParam(required = false) String date,
+                           Model model) {
+        User user = currentUser(ud);
+        LocalDate selectedDate = date == null || date.isBlank() ? LocalDate.now() : LocalDate.parse(date);
+        model.addAttribute("user", user);
+        model.addAttribute("offerings", clinicOfferingService.findAllActive());
+        model.addAttribute("selectedDate", selectedDate);
+        model.addAttribute("minDate", LocalDate.now());
+        model.addAttribute("slots", appointmentSlotService.findBookableByDate(selectedDate));
+        model.addAttribute("unreadCount", notificationService.countUnread(user.getId()));
+        return "patient/book-appointment";
+    }
+
+    @PostMapping("/appointments/book")
+    public String bookAppointment(@AuthenticationPrincipal UserDetails ud,
+                                  @RequestParam Integer offeringId,
+                                  @RequestParam Integer slotId,
+                                  @RequestParam String date,
+                                  @RequestParam(required = false) String notes,
+                                  RedirectAttributes redirect) {
+        User user = currentUser(ud);
+        PaymentOrder paymentOrder;
+        try {
+            if (!paymentOrderService.isConfigured()) {
+                throw new IllegalStateException("Online payment is not configured. Please contact the clinic.");
+            }
+            ClinicOffering offering = clinicOfferingService.findById(offeringId)
+                    .filter(ClinicOffering::isActive)
+                    .orElseThrow(() -> new IllegalArgumentException("This service is no longer available."));
+            LocalDate appointmentDate = LocalDate.parse(date);
+            if (offering.getPrice() == null || offering.getPrice().signum() <= 0) {
+                throw new IllegalArgumentException("The service price has not been configured. Please contact the receptionist.");
+            }
+            Appointment appt = Appointment.builder()
+                    .patientId(user.getId())
+                    .serviceId(offering.getId())
+                    .serviceNameSnapshot(offering.getName())
+                    .servicePriceSnapshot(offering.getPrice())
+                    .type(offering.getType())
+                    .specialization(offering.getSpecialization())
+                    .date(appointmentDate)
+                    .notes(notes)
+                    .build();
+            paymentOrder = appointmentBookingService.book(appt, slotId, appointmentDate);
+        } catch (Exception e) {
+            redirect.addFlashAttribute("errorMsg", e.getMessage());
+            redirect.addAttribute("date", date);
+            return "redirect:/patient/appointments/book";
+        }
+
+        try {
+            return "redirect:" + paymentOrderService.checkoutUrl(paymentOrder.getId(), user.getId());
+        } catch (Exception e) {
+            redirect.addFlashAttribute("errorMsg", "Your appointment is saved, but payment could not be started. Retry it from Transactions. " + e.getMessage());
+            return "redirect:/patient/transactions";
+        }
+    }
+
+    // ── Cancel appointment ────────────────────────────────────────────────────
+    @PostMapping("/appointments/{id}/cancel")
+    public String cancelAppointment(@AuthenticationPrincipal UserDetails ud, @PathVariable Integer id, RedirectAttributes redirect) {
+        User user = currentUser(ud);
+        Appointment appointment = appointmentService.findById(id).orElseThrow();
+        if (!appointment.getPatientId().equals(user.getId())) throw new SecurityException("This appointment does not belong to your account.");
+        if (appointment.getStatus() != AppointmentStatus.PENDING) {
+            redirect.addFlashAttribute("errorMsg", "Only legacy pending appointments can be cancelled online. Contact the clinic for help with appointments awaiting payment or already paid.");
+            return "redirect:/patient/appointments";
+        }
+        appointmentService.cancel(id);
+        redirect.addFlashAttribute("successMsg", "Appointment cancelled.");
+        return "redirect:/patient/appointments";
+    }
+
+    // ── Medical records ───────────────────────────────────────────────────────
+    @GetMapping("/records")
+    public String medicalRecords(@AuthenticationPrincipal UserDetails ud, Model model) {
+        User user = currentUser(ud);
+        model.addAttribute("user", user);
+        model.addAttribute("records", medicalRecordService.findByPatientId(user.getId()));
+        model.addAttribute("unreadCount", notificationService.countUnread(user.getId()));
+        return "patient/records";
+    }
+
+    // ── Notifications ─────────────────────────────────────────────────────────
+    @GetMapping("/notifications")
+    public String notifications(@AuthenticationPrincipal UserDetails ud, Model model) {
+        User user = currentUser(ud);
+        notificationService.markAllAsRead(user.getId());
+        model.addAttribute("user", user);
+        model.addAttribute("notifications", notificationService.findByUserId(user.getId()));
+        model.addAttribute("unreadCount", 0);
+        return "patient/notifications";
+    }
+
+    // ── Transactions ──────────────────────────────────────────────────────────
+    @GetMapping("/transactions")
+    public String transactions(@AuthenticationPrincipal UserDetails ud,
+                               @RequestParam(required = false) Integer payment,
+                               Model model, RedirectAttributes redirect) {
+        User user = currentUser(ud);
+        if (payment != null) {
+            try {
+                paymentOrderService.refreshStatus(payment, user.getId());
+                redirect.addFlashAttribute("successMsg", "Payment status checked with Midtrans.");
+            } catch (Exception e) {
+                redirect.addFlashAttribute("errorMsg", "Midtrans has not confirmed this payment yet. Use Refresh to check again shortly.");
+            }
+            return "redirect:/patient/transactions";
+        }
+        model.addAttribute("user", user);
+        model.addAttribute("paymentOrders", paymentOrderService.findPatientOrders(user.getId()));
+        model.addAttribute("transactions", transactionService.findByPatientId(user.getId()));
+        model.addAttribute("unreadCount", notificationService.countUnread(user.getId()));
+        return "patient/transactions";
+    }
+
+    @GetMapping("/prescriptions")
+    public String prescriptions(@AuthenticationPrincipal UserDetails ud, Model model) {
+        User user = currentUser(ud);
+        var records = medicalRecordService.findByPatientId(user.getId());
+        var prescriptions = records.stream()
+                .map(record -> medicalRecordService.findPrescriptionByMedicalRecordId(record.getId())
+                        .map(prescription -> {
+                            prescription.setItems(medicalRecordService.findPrescriptionItems(prescription.getId()));
+                            prescription.setMedicalRecord(record);
+                            prescription.setPaymentOrder(paymentOrderService.findPrescriptionOrder(prescription.getId()).orElse(null));
+                            return prescription;
+                        }).orElse(null))
+                .filter(java.util.Objects::nonNull).toList();
+        model.addAttribute("user", user);
+        model.addAttribute("prescriptions", prescriptions);
+        model.addAttribute("unreadCount", notificationService.countUnread(user.getId()));
+        return "patient/prescriptions";
+    }
+
+    @PostMapping("/payments/{orderId}/checkout")
+    public String checkout(@AuthenticationPrincipal UserDetails ud, @PathVariable Integer orderId, RedirectAttributes redirect) {
+        try {
+            return "redirect:" + paymentOrderService.checkoutUrl(orderId, currentUser(ud).getId());
+        } catch (Exception e) {
+            redirect.addFlashAttribute("errorMsg", e.getMessage());
+            return "redirect:/patient/transactions";
+        }
+    }
+
+    @PostMapping("/payments/{orderId}/refresh")
+    public String refreshPayment(@AuthenticationPrincipal UserDetails ud, @PathVariable Integer orderId, RedirectAttributes redirect) {
+        try {
+            paymentOrderService.refreshStatus(orderId, currentUser(ud).getId());
+            redirect.addFlashAttribute("successMsg", "Payment status updated.");
+        } catch (Exception e) {
+            redirect.addFlashAttribute("errorMsg", e.getMessage());
+        }
+        return "redirect:/patient/transactions";
+    }
+
+    // ── Profile ───────────────────────────────────────────────────────────────
+    @GetMapping("/profile")
+    public String profilePage(@AuthenticationPrincipal UserDetails ud, Model model) {
+        User user = currentUser(ud);
+        model.addAttribute("user", user);
+        model.addAttribute("unreadCount", notificationService.countUnread(user.getId()));
+        return "patient/profile";
+    }
+
+    @PostMapping("/profile")
+    public String updateProfile(@AuthenticationPrincipal UserDetails ud,
+                                @RequestParam String name,
+                                @RequestParam String email,
+                                @RequestParam(required = false) String newPassword,
+                                @RequestParam(required = false) String confirmPassword,
+                                RedirectAttributes redirect) {
+        User user = currentUser(ud);
+        try {
+            if (newPassword != null && !newPassword.isBlank()
+                    && !newPassword.equals(confirmPassword)) {
+                redirect.addFlashAttribute("errorMsg", "Passwords do not match.");
+                return "redirect:/patient/profile";
+            }
+            userService.updateProfile(user.getId(), name, email,
+                    (newPassword != null && !newPassword.isBlank()) ? newPassword : null);
+            redirect.addFlashAttribute("successMsg", "Profile updated successfully.");
+        } catch (Exception e) {
+            redirect.addFlashAttribute("errorMsg", e.getMessage());
+        }
+        return "redirect:/patient/profile";
+    }
+}

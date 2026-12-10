@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><title>Transactions — ClinicIS</title><th:block th:replace="~{layout/base :: headLinks}"></th:block><link rel="stylesheet" th:href="@{/css/clinic.css}"/></head>
+<body><div class="app-layout">
+  <th:block th:insert="~{layout/base :: sidebar(${user}, 'transactions', ${unreadCount})}"></th:block>
+  <div class="main-content"><th:block th:insert="~{layout/base :: topbar('Payment transactions', ${unreadCount})}"></th:block>
+    <main class="page-content">
+      <div class="page-header"><div><h1><i class="las la-receipt"></i> Payment transactions</h1><p>Appointment and prescription invoices with verified gateway status.</p></div></div>
+      <div class="card" style="margin-bottom:20px"><div class="card-header"><span class="card-title">Payment orders</span></div>
+        <div th:if="${paymentOrders.isEmpty()}" class="empty-state" style="padding:40px"><h3>No payment orders yet</h3></div>
+        <div th:if="${!paymentOrders.isEmpty()}" class="table-wrapper"><table>
+          <thead><tr><th>Order / patient</th><th>Purpose</th><th>Amount</th><th>Order status</th><th>Latest gateway status</th><th>Paid at</th></tr></thead>
+          <tbody><tr th:each="o : ${paymentOrders}">
+            <td><strong th:text="${o.orderCode}">ORD</strong><br/><span th:text="${o.patientName ?: 'Patient #' + o.patientId}">Patient</span></td>
+            <td><span th:text="${o.description}">—</span><br/><span class="text-muted" th:text="${o.orderType}">—</span></td>
+            <td th:text="'Rp ' + ${#numbers.formatDecimal(o.totalAmount,1,'COMMA',0,'POINT')}">—</td>
+            <td><span class="badge" th:text="${o.status}" th:classappend="${o.status.name() == 'PAID'} ? ' badge-confirmed' : ' badge-waiting'"></span></td>
+            <td th:text="${o.latestAttempt != null ? o.latestAttempt.status : 'Not started'}">—</td>
+            <td th:text="${o.paidAt ?: '—'}">—</td>
+          </tr></tbody>
+        </table></div>
+      </div>
+      <div class="card" th:if="${!transactions.isEmpty()}"><div class="card-header"><span class="card-title">Legacy cash transactions</span></div><div class="table-wrapper"><table><thead><tr><th>Patient</th><th>Total</th><th>Paid at</th></tr></thead><tbody><tr th:each="t : ${transactions}"><td th:text="${t.patientName ?: 'Patient #' + t.patientId}">—</td><td th:text="'Rp ' + ${#numbers.formatDecimal(t.totalAmount,1,'COMMA',0,'POINT')}">—</td><td th:text="${t.paidAt}">—</td></tr></tbody></table></div></div>
+    </main>
+  </div>
+</div><th:block th:insert="~{layout/base :: scripts}"></th:block></body></html>

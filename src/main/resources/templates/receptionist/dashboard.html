@@ -1,0 +1,175 @@
+﻿<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <meta name="description" content="Receptionist Dashboard â€” ClinicIS"/>
+  <title>Receptionist Dashboard â€” ClinicIS</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous"/>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet"/>
+  <th:block th:replace="~{layout/base :: headLinks}"></th:block>
+  <link rel="stylesheet" th:href="@{/css/clinic.css}"/>
+</head>
+<body>
+<div class="app-layout">
+  <th:block th:insert="~{layout/base :: sidebar(${user}, 'dashboard', ${unreadCount})}"></th:block>
+  <div class="main-content">
+    <th:block th:insert="~{layout/base :: topbar('Receptionist Dashboard', ${unreadCount})}"></th:block>
+    <main class="page-content">
+      <div class="alert alert-success" th:if="${successMsg}" th:text="${successMsg}"></div>
+      <div class="alert alert-error"   th:if="${errorMsg}"   th:text="${errorMsg}"></div>
+
+      <div class="page-header">
+        <div>
+          <h1>Receptionist Dashboard</h1>
+          <p>Manage appointments, queue, and prescriptions</p>
+        </div>
+        <div style="display:flex;gap:10px">
+          <a th:href="@{/receptionist/queue}" class="btn btn-outline btn-sm"><i class="las la-list-ol"></i> Queue</a>
+          <a th:href="@{/receptionist/appointments}" class="btn btn-primary btn-sm"><i class="las la-calendar-check"></i> Appointments</a>
+        </div>
+      </div>
+
+      <div class="stats-grid">
+        <div class="stat-card">
+          <div class="stat-icon orange"><i class="las la-hourglass-half"></i></div>
+          <div class="stat-info">
+            <h3 th:text="${pendingCount}">0</h3>
+            <p>Legacy Pending Requests</p>
+          </div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon orange"><i class="las la-user-clock"></i></div>
+          <div class="stat-info">
+            <h3 th:text="${awaitingConsultationCount}">0</h3>
+            <p>Waiting for Consultation Today</p>
+          </div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon green"><i class="las la-check-circle"></i></div>
+          <div class="stat-info">
+            <h3 th:text="${completedConsultationCount}">0</h3>
+            <p>Consultations Completed Today</p>
+          </div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon blue"><i class="las la-credit-card"></i></div>
+          <div class="stat-info">
+            <h3 th:text="${awaitingPaymentCount}">0</h3>
+            <p>Awaiting Payment</p>
+          </div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon blue"><i class="las la-bell"></i></div>
+          <div class="stat-info">
+            <h3 th:text="${unreadCount}">0</h3>
+            <p>Unread Notifications</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom:20px">
+        <div class="card-header">
+          <span class="card-title"><i class="las la-history"></i> Latest Bookings</span>
+          <a th:href="@{/receptionist/appointments}" class="btn btn-outline btn-sm">All appointments</a>
+        </div>
+        <div th:if="${latestBookings.isEmpty()}" class="empty-state" style="padding:28px">
+          <h3>No bookings yet</h3>
+        </div>
+        <div th:if="${!latestBookings.isEmpty()}" class="table-wrapper">
+          <table>
+            <thead><tr><th>Patient</th><th>Service</th><th>Appointment date</th><th>Doctor</th><th>Status</th></tr></thead>
+            <tbody>
+              <tr th:each="a : ${latestBookings}">
+                <td th:text="${a.patientName ?: 'Patient #' + a.patientId}">Patient</td>
+                <td th:text="${a.serviceNameSnapshot ?: a.type}">Service</td>
+                <td><span th:text="${a.date}">Date</span><br/><span class="text-muted" th:text="${a.displayTime}">Time</span></td>
+                <td th:text="${a.doctorName ?: 'Not assigned'}">Doctor</td>
+                <td><span class="badge badge-waiting" th:text="${a.displayStatus}">Status</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title"><i class="las la-clipboard-list"></i> Today's Consultation Status</span>
+          <a th:href="@{/receptionist/appointments}" class="btn btn-outline btn-sm">View appointments</a>
+        </div>
+        <div th:if="${todayConsultations.isEmpty()}" class="empty-state" style="padding:32px">
+          <h3>No paid consultations scheduled today</h3>
+          <p>Appointments will appear here after payment is confirmed.</p>
+        </div>
+        <div th:if="${!todayConsultations.isEmpty()}" class="table-wrapper">
+          <table>
+            <thead>
+              <tr><th>Time</th><th>Patient</th><th>Doctor</th><th>Type</th><th>Status</th></tr>
+            </thead>
+            <tbody>
+              <tr th:each="a : ${todayConsultations}">
+                <td th:text="${a.displayTime}">â€”</td>
+                <td th:text="${a.patientName ?: 'Patient #' + a.patientId}">Patient</td>
+                <td th:text="${a.doctorName ?: 'Not assigned'}">Doctor</td>
+                <td th:text="${a.type}">â€”</td>
+                <td>
+                  <span class="badge" th:classappend="'badge-' + ${a.status.name().toLowerCase()}"
+                        th:text="${a.status.name() == 'DONE' ? 'Consultation complete' : 'Waiting for consultation'}">Status</span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title"><i class="las la-hourglass-half"></i> Legacy Pending Requests</span>
+          <a th:href="@{/receptionist/appointments}" class="btn btn-outline btn-sm">Manage All â†’</a>
+        </div>
+        <div th:if="${pendingAppointments.isEmpty()}" class="empty-state" style="padding:48px">
+          <div class="empty-state-icon"><i class="las la-glass-cheers" style="color:var(--hd-yellow)"></i></div>
+          <h3>No legacy pending requests</h3>
+          <p>Only requests created before direct online payment need follow-up.</p>
+        </div>
+        <div th:if="${!pendingAppointments.isEmpty()}" class="table-wrapper">
+          <table>
+            <thead>
+              <tr>
+                <th>Patient</th><th>Type</th><th>Date</th><th>Time</th><th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr th:each="a : ${pendingAppointments}">
+                <td>
+                  <div class="d-flex">
+                    <div class="avatar" style="width:30px;height:30px;font-size:12px"
+                         th:text="${#strings.substring(a.patientName ?: 'P', 0, 1)}">P</div>
+                    <span th:text="${a.patientName ?: 'Patient #' + a.patientId}">â€”</span>
+                  </div>
+                </td>
+                <td>
+                  <span class="badge"
+                        th:classappend="${a.type.name() == 'MCU'} ? ' badge-waiting' : ' badge-confirmed'"
+                        th:text="${a.type}">â€”</span>
+                </td>
+                <td th:text="${a.date}">â€”</td>
+                <td th:text="${a.displayTime}">â€”</td>
+                <td class="td-actions">
+                  <form th:action="@{/receptionist/appointments/{id}/cancel(id=${a.id})}" method="post">
+                    <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                    <button class="btn btn-danger btn-sm"><i class="las la-times"></i> Cancel legacy request</button>
+                  </form>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+<th:block th:insert="~{layout/base :: scripts}"></th:block>
+</body>
+</html>

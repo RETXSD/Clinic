@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <meta name="description" content="Patient Queue — ClinicIS"/>
+  <title>Patient Queue — ClinicIS</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous"/>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet"/>
+  <th:block th:replace="~{layout/base :: headLinks}"></th:block>
+  <link rel="stylesheet" th:href="@{/css/clinic.css}"/>
+</head>
+<body>
+<div class="app-layout">
+  <th:block th:insert="~{layout/base :: sidebar(${user}, 'queue', ${unreadCount})}"></th:block>
+  <div class="main-content">
+    <th:block th:insert="~{layout/base :: topbar('Patient Queue', ${unreadCount})}"></th:block>
+    <main class="page-content">
+      <div class="alert alert-success" th:if="${successMsg}" th:text="${successMsg}"></div>
+
+      <div class="page-header">
+        <div>
+          <h1><i class="las la-list-ol"></i> Patient Queue</h1>
+          <p>Manage today's calling order for each doctor</p>
+        </div>
+      </div>
+
+      <!-- Filter card -->
+      <div class="card" style="margin-bottom:20px">
+        <div class="card-body">
+          <form method="get" th:action="@{/receptionist/queue}"
+                style="display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap">
+            <div class="form-group" style="margin:0;flex:1;min-width:180px">
+              <label class="form-label">Doctor</label>
+              <select name="doctorId" class="form-control">
+                <option value="">— Select Doctor —</option>
+                <option th:each="d : ${doctors}" th:value="${d.id}"
+                        th:selected="${selectedDoctorId == d.id}" th:text="${d.name}">Dr.</option>
+              </select>
+            </div>
+            <div class="form-group" style="margin:0;flex:1;min-width:160px">
+              <label class="form-label">Date</label>
+              <input type="date" name="date" class="form-control" th:value="${queryDate}"/>
+            </div>
+             <button type="submit" class="btn btn-primary"><i class="las la-search"></i> View Queue</button>
+          </form>
+        </div>
+      </div>
+
+      <!-- Queue table -->
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title"><i class="las la-list-ol"></i> Queue List</span>
+          <span class="badge badge-blue" th:if="${!queueList.isEmpty()}"
+                th:text="${queueList.size()} + ' patients'">0 patients</span>
+        </div>
+        <div th:if="${queueList.isEmpty()}" class="empty-state" style="padding:56px">
+          <div class="empty-state-icon"><i class="las la-list-ol"></i></div>
+          <h3>No queue entries</h3>
+          <p>Select a doctor and date to view the queue.</p>
+        </div>
+        <div th:if="${!queueList.isEmpty()}" class="table-wrapper">
+          <table>
+            <thead>
+              <tr>
+                <th>Queue #</th><th>Patient</th><th>Status</th><th>Called At</th><th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr th:each="q : ${queueList}">
+                <td>
+                  <span class="queue-number" th:text="${q.queueNumber}">1</span>
+                </td>
+                <td>
+                  <div class="d-flex">
+                    <div class="avatar" style="width:30px;height:30px;font-size:12px"
+                         th:text="${#strings.substring(q.patientName ?: 'P', 0, 1)}">P</div>
+                    <span th:text="${q.patientName ?: 'Appointment #' + q.appointmentId}">—</span>
+                  </div>
+                </td>
+                <td>
+                  <span class="badge"
+                        th:classappend="'badge-' + ${q.status.name().toLowerCase()}"
+                        th:text="${q.status}">WAITING</span>
+                </td>
+                <td th:text="${q.calledAt ?: '—'}">—</td>
+                <td class="td-actions">
+                  <form th:if="${q.status.name() == 'WAITING'}"
+                        th:action="@{/receptionist/queue/{id}/call(id=${q.id})}" method="post">
+                    <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                    <button class="btn btn-primary btn-sm"><i class="las la-volume-up"></i> Call</button>
+                  </form>
+                  <form th:if="${q.status.name() == 'CALLED'}"
+                        th:action="@{/receptionist/queue/{id}/done(id=${q.id})}" method="post">
+                    <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                    <button class="btn btn-success btn-sm"><i class="las la-check-circle"></i> Done</button>
+                  </form>
+                  <span th:if="${q.status.name() == 'DONE'}" class="text-muted" style="font-size:13px">
+                    Completed
+                  </span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+<th:block th:insert="~{layout/base :: scripts}"></th:block>
+</body>
+</html>

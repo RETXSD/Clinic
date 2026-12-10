@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <meta name="description" content="Notifications — ClinicIS"/>
+  <title>Notifications — ClinicIS</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous"/>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet"/>
+  <th:block th:replace="~{layout/base :: headLinks}"></th:block>
+  <link rel="stylesheet" th:href="@{/css/clinic.css}"/>
+</head>
+<body>
+<div class="app-layout">
+  <th:block th:insert="~{layout/base :: sidebar(${user}, 'notifications', 0)}"></th:block>
+  <div class="main-content">
+    <th:block th:insert="~{layout/base :: topbar('Notifications', 0)}"></th:block>
+    <main class="page-content">
+      <div class="page-header">
+        <div>
+          <h1><i class="las la-bell"></i> Notifications</h1>
+          <p>Your appointment updates and system messages</p>
+        </div>
+      </div>
+
+      <div class="card" style="max-width:720px">
+        <div class="card-header">
+          <span class="card-title"><i class="las la-bell"></i> All Notifications</span>
+          <span class="badge badge-red" th:if="${unreadCount != null and unreadCount > 0}"
+                th:text="${unreadCount} + ' unread'">unread</span>
+        </div>
+        <div class="card-body">
+          <div th:if="${notifications.isEmpty()}" class="empty-state" style="padding:40px">
+            <div class="empty-state-icon"><i class="las la-bell-slash"></i></div>
+            <h3>You're all caught up!</h3>
+            <p>No notifications at the moment.</p>
+          </div>
+          <div th:each="n : ${notifications}"
+               th:class="${!n.read} ? 'notif-item unread' : 'notif-item'">
+            <div class="notif-dot" th:style="${n.read} ? 'background:#d1d5db' : ''"></div>
+            <div style="flex:1">
+              <div class="notif-message" th:text="${n.message}">Message</div>
+              <div class="notif-time" th:text="${n.createdAt}">—</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+<th:block th:insert="~{layout/base :: scripts}"></th:block>
+</body>
+</html>

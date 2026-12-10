@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <meta name="description" content="Appointments — ClinicIS"/>
+  <title>Appointments — ClinicIS</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous"/>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet"/>
+  <th:block th:replace="~{layout/base :: headLinks}"></th:block>
+  <link rel="stylesheet" th:href="@{/css/clinic.css}"/>
+</head>
+<body>
+<div class="app-layout">
+  <th:block th:insert="~{layout/base :: sidebar(${user}, 'appointments', ${unreadCount})}"></th:block>
+  <div class="main-content">
+    <th:block th:insert="~{layout/base :: topbar('My Appointments', ${unreadCount})}"></th:block>
+    <main class="page-content">
+      <div class="alert alert-success" th:if="${successMsg}" th:text="${successMsg}"></div>
+
+      <div class="page-header">
+        <div>
+          <h1><i class="las la-stethoscope"></i> Appointments</h1>
+          <p>Your patient schedule — filter by date</p>
+        </div>
+      </div>
+
+      <!-- Date filter card -->
+      <div class="card" style="margin-bottom:20px">
+        <div class="card-body">
+          <form method="get" th:action="@{/doctor/appointments}"
+                style="display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap">
+            <div class="form-group" style="margin:0;min-width:200px">
+              <label class="form-label">Filter by Date</label>
+              <input type="date" name="date" class="form-control" th:value="${queryDate}"/>
+            </div>
+            <button type="submit" class="btn btn-primary"><i class="las la-search"></i> Filter</button>
+            <a th:href="@{/doctor/appointments}" class="btn btn-secondary">Reset</a>
+          </form>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title"><i class="las la-notes-medical"></i> Patient Schedule</span>
+          <span class="badge badge-blue" th:if="${!appointments.isEmpty()}"
+                th:text="${appointments.size()} + ' appointments'">0</span>
+        </div>
+        <div th:if="${appointments.isEmpty()}" class="empty-state" style="padding:56px">
+          <div class="empty-state-icon"><i class="las la-inbox"></i></div>
+          <h3>No appointments for this date</h3>
+          <p>Try selecting a different date.</p>
+        </div>
+        <div th:if="${!appointments.isEmpty()}" class="table-wrapper">
+          <table>
+            <thead>
+              <tr><th>#</th><th>Patient</th><th>Time</th><th>Type</th><th>Status</th><th>Actions</th></tr>
+            </thead>
+            <tbody>
+              <tr th:each="a, i : ${appointments}">
+                <td class="text-muted" th:text="${i.count}">1</td>
+                <td>
+                  <div class="d-flex">
+                    <div class="avatar" style="width:30px;height:30px;font-size:12px"
+                         th:text="${#strings.substring(a.patientName ?: 'P', 0, 1)}">P</div>
+                    <span th:text="${a.patientName ?: 'Patient #' + a.patientId}">—</span>
+                  </div>
+                </td>
+                  <td th:text="${a.displayTime}">—</td>
+                <td th:text="${a.type}">—</td>
+                <td>
+                  <span class="badge" th:classappend="'badge-' + ${a.status.name().toLowerCase()}"
+                        th:text="${a.displayStatus}">—</span>
+                </td>
+                <td>
+                  <a th:href="@{/doctor/appointments/{id}/record(id=${a.id})}"
+                     class="btn btn-primary btn-sm"><i class="las la-file-medical"></i> Write Record</a>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+<th:block th:insert="~{layout/base :: scripts}"></th:block>
+</body>
+</html>

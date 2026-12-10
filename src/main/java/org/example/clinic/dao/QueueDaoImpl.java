@@ -1,0 +1,118 @@
+package org.example.clinic.dao;
+
+import org.example.clinic.entity.Queue;
+import org.example.clinic.entity.QueueStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
+import org.springframework.jdbc.support.GeneratedKeyHolder;
+import org.springframework.jdbc.support.KeyHolder;
+import org.springframework.stereotype.Repository;
+
+import javax.sql.DataSource;
+import java.sql.Date;
+import java.sql.PreparedStatement;
+import java.sql.Statement;
+import java.sql.Timestamp;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Optional;
+
+@Repository
+public class QueueDaoImpl implements QueueDao {
+
+    private final JdbcTemplate jdbc;
+
+    public QueueDaoImpl(DataSource dataSource) {
+        this.jdbc = new JdbcTemplate(dataSource);
+    }
+
+    private final RowMapper<Queue> rowMapper = (rs, rowNum) -> {
+        Timestamp calledAt = rs.getTimestamp("called_at");
+        return Queue.builder()
+                .id(rs.getInt("id"))
+                .appointmentId(rs.getInt("appointment_id"))
+                .queueNumber(rs.getInt("queue_number"))
+                .calledAt(calledAt != null ? calledAt.toLocalDateTime() : null)
+                .status(QueueStatus.valueOf(rs.getString("status")))
+                .build();
+    };
+
+    @Override
+    public void save(Queue q) {
+        String sql = "INSERT INTO queue (appointment_id, queue_number, status) VALUES (?,?,?)";
+        KeyHolder kh = new GeneratedKeyHolder();
+        jdbc.update(con -> {
+            PreparedStatement ps = con.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS);
+            ps.setInt(1, q.getAppointmentId());
+            ps.setInt(2, q.getQueueNumber());
+            ps.setString(3, q.getStatus().name());
+            return ps;
+        }, kh);
+        q.setId(kh.getKey().intValue());
+    }
+
+    @Override
+    public void update(Queue q) {
+        jdbc.update("UPDATE queue SET status=?, called_at=? WHERE id=?",
+                q.getStatus().name(),
+                q.getCalledAt() != null ? Timestamp.valueOf(q.getCalledAt()) : null,
+                q.getId());
+    }
+
+    @Override
+    public void deleteById(Integer id) {
+        jdbc.update("DELETE FROM queue WHERE id=?", id);
+    }
+
+    @Override
+    public Optional<Queue> findById(Integer id) {
+        return jdbc.query("SELECT * FROM queue WHERE id=?", rowMapper, id).stream().findFirst();
+    }
+
+    @Override
+    public List<Queue> findAll() {
+        return jdbc.query("SELECT * FROM queue ORDER BY queue_number", rowMapper);
+    }
+
+    @Override
+    public Optional<Queue> findByAppointmentId(Integer appointmentId) {
+        return jdbc.query("SELECT * FROM queue WHERE appointment_id=?", rowMapper, appointmentId).stream().findFirst();
+    }
+
+    @Override
+    public List<Queue> findByDoctorAndDate(Integer doctorId, LocalDate date) {
+        String sql = """
+            SELECT q.* FROM queue q
+            JOIN appointments a ON a.id = q.appointment_id
+            WHERE a.doctor_id=? AND a.date=?
+            ORDER BY q.queue_number ASC
+            """;
+        return jdbc.query(sql, rowMapper, doctorId, Date.valueOf(date));
+    }
+
+    @Override
+    public List<Queue> findByStatus(QueueStatus status) {
+        return jdbc.query("SELECT * FROM queue WHERE status=? ORDER BY queue_number", rowMapper, status.name());
+    }
+
+    @Override
+    public int nextQueueNumber(Integer doctorId, LocalDate date) {
+        String sql = """
+            SELECT COALESCE(MAX(q.queue_number), 0) + 1
+            FROM queue q
+            JOIN appointments a ON a.id = q.appointment_id
+            WHERE a.doctor_id=? AND a.date=?
+            """;
+        Integer next = jdbc.queryForObject(sql, Integer.class, doctorId, Date.valueOf(date));
+        return next != null ? next : 1;
+    }
+
+    @Override
+    public void updateStatus(Integer id, QueueStatus status) {
+        if (status == QueueStatus.CALLED) {
+            jdbc.update("UPDATE queue SET status=?, called_at=NOW() WHERE id=?", status.name(), id);
+        } else {
+            jdbc.update("UPDATE queue SET status=? WHERE id=?", status.name(), id);
+        }
+    }
+}

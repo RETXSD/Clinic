@@ -1,0 +1,486 @@
+Clinic Information System 
+Final Course Design Report 
+
+周立文 | L25020001 | IT-2 
+
+Course: J2EE-Based Framework for Enterprise 
+
+软件工程 
+
+南京晓庄学院 
+2026 
+
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+1. Background & Motivation 
+
+Healthcare services in Indonesia, particularly small to medium-sized clinics, still rely heavily on manual or 
+paper-based processes for managing patient appointments, medical records, and billing. This approach leads 
+to operational inefficiencies, data inconsistencies, and a poor experience for both patients and clinic staff. 
+
+This project is motivated by the need to digitize and streamline the day-to-day operations of a clinic. The 
+system addresses real-world workflows observed in clinic environments: receptionists manually tracking 
+appointments on paper, doctors writing prescriptions by hand with no connection to billing, patients having 
+no visibility into their own appointment status or medical history, and administrators having no consolidated 
+view of clinic performance. 
+
+This topic was chosen because it presents a concrete, end-to-end software engineering challenge that spans 
+multiple user roles, complex business rules (appointment lifecycle, prescription-to-transaction flow, doctor 
+schedule validation), and full-stack implementation using Jakarta EE concepts. It provides an opportunity 
+to apply the 5-layer architecture in a meaningful, real-world context rather than a contrived exercise. 
+
+1.1 Problem Statement 
+
+The following problems are identified in the current manual clinic workflow: 
+
+●  No  centralized  appointment  management.  Receptionists  track  bookings  manually,  making  it 
+difficult  to  detect  scheduling  conflicts,  manage  cancellations,  or  handle  doctor  substitutions 
+efficiently. 
+
+●  Lack of doctor schedule validation. Without a system to check a doctor’s practice hours, patients 
+can book appointments on days the doctor is not available, resulting in last-minute cancellations or 
+manual corrections by staff. 
+
+●  Medical records are stored on paper. There is no digital trail connecting a patient’s consultation 
+outcome  (diagnosis,  prescription)  to  their  appointment  history,  making  follow-up  care  and 
+continuity of treatment difficult. 
+
+●  Disconnected prescription and billing process. Doctor prescriptions are written separately from the 
+billing  workflow,  requiring  receptionists  to  manually  re-enter  medicine  information  when 
+processing payment, creating duplication of effort and risk of error. 
+
+●  Patients  have  no  self-service  visibility.  Patients  cannot  check  their  appointment  status,  receive 
+updates on  schedule  changes,  or  view their  own medical records  without  visiting  or  calling  the 
+clinic. 
+
+●  No analytics or reporting. Clinic administrators have no way to monitor appointment trends, track 
+which doctors are most utilized, or identify operational bottlenecks without manually compiling 
+data from paper records. 
+
+2. Project Description 
+
+This  project  is  a  web-based  Clinic  Information  System  built  using  Java  Spring  Boot  with  a  5-layer 
+architecture (Controller, Service, DAO, Entity, DBUtil). The system manages the full patient journey: from 
+appointment  booking,  doctor  schedule  validation,  consultation  and  medical  record  input,  prescription 
+dispensing, to transaction processing. 
+
+ 
+ 
+ 
+The system is designed with four user roles: Admin, Receptionist, Patient, and Doctor, each with distinct 
+access rights and responsibilities within the clinic workflow. 
+
+3. Features Per Role 
+
+3.1 Patient 
+
+•  Register an appointment by filling in the date, time, examination type, and desired specialization 
+•  Optionally select a doctor (can be left empty and filled in later by the receptionist) 
+•  Choose appointment type: Specialist Consultation or Medical Check-Up (MCU) 
+•  View appointment status (Pending, Confirmed, Cancelled, Pending Reschedule) 
+•  Accept or reject a schedule change proposed by the receptionist 
+•  View appointment history all past and active appointments 
+•  View medical record (complaint, diagnosis, prescription) after consultation 
+•  Receive in-app notifications for appointment status changes 
+
+3.2 Receptionist 
+
+•  View a dashboard listing all incoming appointments with search and filter (by date, doctor, status) 
+•  Assign a doctor to an appointment if the patient has not selected one 
+•  Confirm (ACC) an appointment so the patient receives a finalized schedule 
+•  Bulk-cancel appointments based on a specific doctor and date 
+•  Reschedule patients to another doctor; the change requires patient approval 
+•  View  PENDING  prescriptions  and  process  dispensing  (confirm  medicine  quantities  or  mark  as 
+
+skipped) 
+Input transaction when patient pays for medicines (cash, face-to-face) 
+
+• 
+•  Assign and manage queue numbers per doctor per day 
+
+3.3 Doctor 
+
+•  View their daily schedule and confirmed appointments 
+• 
+•  Write prescriptions: select medicines from master data, specify quantity and dosage instructions 
+
+Input medical record after consultation: complaint, diagnosis, clinical notes 
+
+3.4 Admin 
+
+•  Add, edit, and delete user accounts (Patient / Receptionist / Doctor) 
+•  Add doctor records along with their specialization (General Practitioner / Specialist) 
+•  Manage doctor active status (is_active) 
+•  Manage doctor schedule (day of week, practice hours) 
+•  Manage master medicine data (name, unit, price, stock) 
+•  View dashboard analytics: appointments per day/week, most visited doctors, cancellation rate 
+
+ 
+ 
+ 
+ 
+4. Data Flow 
+
+4.1 Patient Appointment Flow 
+
+Step 
+
+Actor 
+
+Action 
+
+Status 
+
+1 
+
+2 
+
+3 
+
+4 
+
+5 
+
+Patient 
+
+Submit appointment (date, time, type, specialization, 
+doctor optional) 
+
+PENDING 
+
+Receptionist 
+
+Receives new appointment notification on dashboard 
+
+PENDING 
+
+Receptionist 
+
+Assigns a doctor if patient did not select one 
+
+PENDING 
+
+Receptionist 
+
+Confirms (ACC) the appointment 
+
+CONFIRMED 
+
+Patient 
+
+Receives in-app notification of finalized schedule 
+
+CONFIRMED 
+
+4.2 Cancellation & Reschedule Flow 
+
+Step 
+
+Actor 
+
+Action 
+
+Receptionist 
+
+Selects a doctor + date to bulk-cancel all related 
+appointments 
+
+Status 
+
+CANCELLED 
+
+Receptionist 
+
+Or chooses reschedule: reassign to another doctor 
+
+PENDING_RESCHEDULE 
+
+Patient 
+
+Patient 
+
+Patient 
+
+Receives in-app notification of the schedule 
+change 
+
+PENDING_RESCHEDULE 
+
+Accepts the change — new schedule is confirmed  CONFIRMED 
+
+Rejects the change — appointment is cancelled 
+
+CANCELLED 
+
+1 
+
+2 
+
+3 
+
+4a 
+
+4b 
+
+4.3 Appointment Status Flow 
+
+Status 
+
+Description 
+
+Next Transition 
+
+PENDING 
+
+CONFIRMED 
+
+New appointment created by patient, awaiting 
+receptionist action 
+
+CONFIRMED / 
+CANCELLED 
+
+Receptionist confirmed the appointment; schedule 
+is finalized 
+
+CANCELLED / 
+PENDING_RESCHEDULE 
+
+PENDING_RESCHEDULE  Receptionist proposed a doctor change; awaiting 
+patient approval 
+
+CONFIRMED / 
+CANCELLED 
+
+CANCELLED 
+
+Appointment cancelled by receptionist or patient  — 
+
+4.4 Medical Record & Prescription Flow 
+
+ 
+ 
+ 
+ 
+Step 
+
+Actor 
+
+Action 
+
+1 
+
+2 
+
+3 
+
+4 
+
+5a 
+
+5b 
+
+6 
+
+Doctor 
+
+Doctor 
+
+System 
+
+Opens the completed appointment from their portal 
+
+Inputs complaint, diagnosis, clinical notes, and prescription items (medicines + 
+dosage) 
+
+Prescription header created with status PENDING and linked to the medical 
+record 
+
+Receptionist 
+
+Sees new PENDING prescription on their dashboard 
+
+Receptionist 
+
+Receptionist 
+
+Patient buys medicines → edits quantities if needed, confirms → Transaction 
+created (PAID), prescription → DISPENSED 
+
+Patient skips medicines → clicks 'Not Buying' → prescription status → 
+SKIPPED, no transaction created 
+
+Patient 
+
+Views medical record (diagnosis, prescription) in patient portal 
+
+4.5 Prescription Status 
+
+Prescription Status 
+
+Meaning 
+
+PENDING 
+
+DISPENSED 
+
+SKIPPED 
+
+Doctor wrote the prescription; receptionist has not processed it yet 
+
+Patient bought the medicines; transaction has been created 
+
+Patient chose not to buy medicines; no transaction created 
+
+5. 5-Layer Architecture 
+
+Layer 
+
+Controller 
+
+Service 
+
+DAO 
+
+Entity 
+
+Example Classes 
+
+Responsibility 
+
+AppointmentController, 
+MedicalRecordController, 
+TransactionController 
+
+AppointmentService, PrescriptionService, 
+TransactionService, QueueService 
+
+AppointmentDAO, MedicalRecordDAO, 
+PrescriptionDAO, TransactionDAO, 
+MedicineDAO 
+
+Appointment, MedicalRecord, Prescription, 
+Transaction, Medicine, Queue 
+
+Handles HTTP requests, delegates to 
+Service layer, returns HTML/JSON 
+response 
+
+Business logic: schedule validation, 
+prescription-to-transaction flow, queue 
+numbering 
+
+Executes SQL queries using JDBC 
+
+Java POJO representation of database tables 
+
+DBUtil 
+
+DBUtil 
+
+Manages MySQL connection pool 
+
+ 
+ 
+ 
+ 
+ 
+6. Technology Stack 
+
+Component 
+
+Technology 
+
+Backend 
+
+Frontend 
+
+Database 
+
+Build Tool 
+
+Template Engine 
+
+IDE 
+
+Java Spring Boot 
+
+HTML, CSS (Bootstrap) 
+
+MySQL 
+
+Maven 
+
+Thymeleaf (HTML in /resources/templates) 
+
+IntelliJ IDEA 
+
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+7. ER - Diagram 
+
+ 
+ 
+ 
+ 
+ 
+

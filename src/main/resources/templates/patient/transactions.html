@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><title>Payments — ClinicIS</title><th:block th:replace="~{layout/base :: headLinks}"></th:block><link rel="stylesheet" th:href="@{/css/clinic.css}"/></head>
+<body><div class="app-layout">
+  <th:block th:insert="~{layout/base :: sidebar(${user}, 'transactions', ${unreadCount})}"></th:block>
+  <div class="main-content"><th:block th:insert="~{layout/base :: topbar('Payments & transactions', ${unreadCount})}"></th:block>
+    <main class="page-content">
+      <div class="alert alert-success" th:if="${successMsg}" th:text="${successMsg}"></div><div class="alert alert-error" th:if="${errorMsg}" th:text="${errorMsg}"></div>
+      <div class="page-header"><div><h1><i class="las la-receipt"></i> Payments &amp; transactions</h1><p>Pay appointments and prescribed medicines, then track their status here.</p></div></div>
+      <div class="card" style="margin-bottom:20px">
+        <div class="card-header"><span class="card-title">Payment orders</span></div>
+        <div th:if="${paymentOrders.isEmpty()}" class="empty-state" style="padding:40px"><h3>No payment orders</h3><p>After you book an appointment or the pharmacy prepares your prescription, the invoice appears here.</p></div>
+        <div th:if="${!paymentOrders.isEmpty()}" class="table-wrapper"><table>
+          <thead><tr><th>Order</th><th>Items</th><th>Amount</th><th>Status</th><th>Payment</th></tr></thead>
+          <tbody><tr th:each="o : ${paymentOrders}">
+            <td><strong th:text="${o.orderCode}">ORD</strong><br/><span class="text-muted" th:text="${o.createdAt}">—</span></td>
+            <td><div th:text="${o.description}">Clinic service</div><div th:each="item : ${o.items}" class="text-muted" th:text="${item.quantity + ' × ' + item.itemName}">Item</div></td>
+            <td><strong th:text="'Rp ' + ${#numbers.formatDecimal(o.totalAmount,1,'COMMA',0,'POINT')}">Rp 0</strong></td>
+            <td><span class="badge" th:text="${o.status}" th:classappend="${o.status.name() == 'PAID'} ? ' badge-confirmed' : ' badge-waiting'"></span><br/><span class="text-muted" th:if="${o.latestAttempt != null}" th:text="'Gateway: ' + ${o.latestAttempt.status}">—</span></td>
+            <td>
+              <div th:if="${o.status.name() == 'UNPAID'}" style="display:flex;gap:6px">
+                <form th:action="@{/patient/payments/{id}/checkout(id=${o.id})}" method="post"><input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/><button class="btn btn-primary btn-sm"><i class="las la-credit-card"></i> Pay now</button></form>
+                <form th:if="${o.latestAttempt != null}" th:action="@{/patient/payments/{id}/refresh(id=${o.id})}" method="post"><input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/><button class="btn btn-secondary btn-sm">Refresh</button></form>
+              </div>
+              <span th:if="${o.status.name() == 'PAID'}" class="text-muted" th:text="${o.paidAt}">Paid</span>
+            </td>
+          </tr></tbody>
+        </table></div>
+      </div>
+      <div class="card" th:if="${!transactions.isEmpty()}">
+        <div class="card-header"><span class="card-title">Legacy transaction history</span></div>
+        <div class="table-wrapper"><table><thead><tr><th>Date</th><th>Amount</th></tr></thead><tbody><tr th:each="t : ${transactions}"><td th:text="${t.paidAt}">—</td><td th:text="'Rp ' + ${#numbers.formatDecimal(t.totalAmount,1,'COMMA',0,'POINT')}">—</td></tr></tbody></table></div>
+      </div>
+    </main>
+  </div>
+</div><th:block th:insert="~{layout/base :: scripts}"></th:block></body></html>

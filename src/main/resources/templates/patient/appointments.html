@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <meta name="description" content="My Appointments — ClinicIS"/>
+  <title>My Appointments — ClinicIS</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous"/>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet"/>
+  <th:block th:replace="~{layout/base :: headLinks}"></th:block>
+  <link rel="stylesheet" th:href="@{/css/clinic.css}"/>
+</head>
+<body>
+<div class="app-layout">
+  <th:block th:insert="~{layout/base :: sidebar(${user}, 'appointments', ${unreadCount})}"></th:block>
+  <div class="main-content">
+    <th:block th:insert="~{layout/base :: topbar('My Appointments', ${unreadCount})}"></th:block>
+    <main class="page-content">
+      <div class="alert alert-success" th:if="${successMsg}" th:text="${successMsg}"></div>
+      <div class="alert alert-error"   th:if="${errorMsg}"   th:text="${errorMsg}"></div>
+
+      <div class="page-header">
+        <div>
+          <h1><i class="las la-calendar-check"></i> My Appointments</h1>
+          <p>Track and manage your clinic visits</p>
+        </div>
+        <a th:href="@{/patient/appointments/book}" class="btn btn-primary"><i class="las la-calendar-plus"></i> New Appointment</a>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title"><i class="las la-history"></i> Appointment History</span>
+          <span class="badge badge-blue" th:if="${!appointments.isEmpty()}"
+                th:text="${appointments.size()} + ' total'">0 total</span>
+        </div>
+        <div th:if="${appointments.isEmpty()}" class="empty-state" style="padding:56px">
+          <div class="empty-state-icon"><i class="las la-inbox"></i></div>
+          <h3>No appointments yet</h3>
+          <p>Book your first appointment to get started.</p>
+          <a th:href="@{/patient/appointments/book}" class="btn btn-primary">Book Now</a>
+        </div>
+        <div th:if="${!appointments.isEmpty()}" class="table-wrapper">
+          <table>
+            <thead>
+              <tr><th>#</th><th>Date</th><th>Time</th><th>Service</th><th>Doctor</th><th>Status</th><th>Action</th></tr>
+            </thead>
+            <tbody>
+              <tr th:each="a, i : ${appointments}">
+                <td class="text-muted" th:text="${i.count}">1</td>
+                <td th:text="${a.date}">—</td>
+                <td th:text="${a.displayTime}">—</td>
+                <td th:text="${a.serviceNameSnapshot ?: a.type}">—</td>
+                <td th:text="${a.doctorName ?: '—'}">—</td>
+                <td>
+                  <span class="badge"
+                        th:classappend="'badge-' + ${a.status.name().toLowerCase()}"
+                        th:text="${a.displayStatus}">PENDING</span>
+                </td>
+                <td>
+                  <form th:if="${a.status.name() == 'APPROVED_AWAITING_PAYMENT' and a.paymentOrder != null and a.paymentOrder.status.name() == 'UNPAID'}"
+                        th:action="@{/patient/payments/{id}/checkout(id=${a.paymentOrder.id})}" method="post">
+                    <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                    <button class="btn btn-primary btn-sm">Pay appointment</button>
+                  </form>
+                  <form th:if="${a.status.name() == 'PENDING'}"
+                        th:action="@{/patient/appointments/{id}/cancel(id=${a.id})}" method="post"
+                        onsubmit="return confirm('Cancel this appointment?')">
+                    <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                    <button class="btn btn-danger btn-sm">Cancel</button>
+                  </form>
+                  <span th:if="${a.status.name() == 'APPROVED_AWAITING_PAYMENT'}" class="text-muted" style="font-size:12px">Awaiting payment</span>
+                  <span th:if="${a.status.name() != 'PENDING' and a.status.name() != 'APPROVED_AWAITING_PAYMENT'}"
+                        class="text-muted" style="font-size:12px">—</span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+<th:block th:insert="~{layout/base :: scripts}"></th:block>
+</body>
+</html>

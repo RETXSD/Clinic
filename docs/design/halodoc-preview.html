@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Halodoc — Button Component Preview</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root {
+  --red: #e0004d;
+  --red-hover: #b8003f;
+  --red-active: #93002f;
+  --red-tint: #fce6ed;
+  --red-tint-dark: #f8c8d9;
+  --black: #000000;
+  --text-primary: #1a1a1a;
+  --text-secondary: #333333;
+  --text-muted: #666666;
+  --surface: #ffffff;
+  --surface-secondary: #f9f9f9;
+  --border: #e5e7eb;
+  --border-hover: #d1d5db;
+  --font: 'Plus Jakarta Sans', sans-serif;
+  --mono: 'DM Mono', monospace;
+  --r-xs: 4px;
+  --r-sm: 8px;
+  --r-md: 12px;
+  --r-lg: 50px;
+  --r-xl: 9999px;
+  --s2: 0px 1px 3px rgba(0,0,0,.06), 0px 4px 0px 0px rgb(217,217,217);
+  --s3: 0px 2px 4px rgba(0,0,0,.2);
+  --s4: 0px 8px 24px rgba(0,0,0,.15);
+}
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: var(--font); background: #f4f4f2; color: var(--text-primary); min-height: 100vh; }
+.page-header {
+  background: var(--surface); border-bottom: 1px solid var(--border);
+  padding: 18px 48px; display: flex; align-items: center;
+  justify-content: space-between; position: sticky; top: 0; z-index: 100;
+}
+.logo { display: flex; align-items: center; gap: 10px; }
+.logo-mark { width: 32px; height: 32px; background: var(--red); border-radius: 8px; display: flex; align-items: center; justify-content: center; }
+.logo-mark svg { width: 18px; height: 18px; fill: #fff; }
+.logo-text { font-size: 15px; font-weight: 600; }
+.logo-sub { font-size: 12px; color: var(--text-muted); margin-left: 12px; padding-left: 12px; border-left: 1px solid var(--border); }
+.header-badge { font-size: 11px; font-family: var(--mono); padding: 4px 10px; border-radius: 999px; background: var(--red-tint); color: var(--red); border: 1px solid var(--red-tint-dark); }
+.page { max-width: 1100px; margin: 0 auto; padding: 48px 48px 96px; }
+.section-label { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .12em; color: var(--text-muted); margin-bottom: 8px; }
+.section-title { font-size: 28px; font-weight: 600; margin-bottom: 6px; line-height: 1.2; }
+.section-desc { font-size: 14px; color: var(--text-muted); line-height: 1.7; margin-bottom: 40px; max-width: 520px; }
+.preview-block { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; overflow: hidden; margin-bottom: 24px; }
+.preview-header { padding: 16px 24px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
+.preview-name { font-size: 13px; font-weight: 600; }
+.preview-token { font-size: 11px; font-family: var(--mono); color: var(--text-muted); background: var(--surface-secondary); padding: 3px 8px; border-radius: var(--r-sm); border: 1px solid var(--border); }
+.preview-canvas { padding: 32px 24px; display: flex; flex-wrap: wrap; gap: 16px; align-items: center; }
+.preview-canvas.dark { background: #111; }
+.preview-canvas.gray { background: #f4f4f2; }
+.preview-footer { padding: 12px 24px; border-top: 1px solid var(--border); background: var(--surface-secondary); display: flex; gap: 24px; flex-wrap: wrap; }
+.spec-chip { font-size: 11px; font-family: var(--mono); color: var(--text-muted); display: flex; align-items: center; gap: 6px; }
+.spec-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--red); }
+.state-matrix { display: grid; grid-template-columns: 130px repeat(5, 1fr); border: 1px solid var(--border); border-radius: 16px; overflow: hidden; background: var(--surface); margin-bottom: 24px; font-size: 13px; }
+.matrix-header { padding: 12px 16px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: var(--text-muted); background: var(--surface-secondary); border-bottom: 1px solid var(--border); border-right: 1px solid var(--border); }
+.matrix-header:last-child { border-right: none; }
+.matrix-row-label { padding: 16px; font-size: 12px; font-weight: 600; color: var(--text-secondary); border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); background: var(--surface-secondary); display: flex; align-items: center; }
+.matrix-cell { padding: 14px 10px; border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: center; }
+.matrix-cell:last-child { border-right: none; }
+.no-bottom { border-bottom: none !important; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; font-family: var(--font); font-size: 15px; font-weight: 600; line-height: 1; cursor: pointer; border: none; outline: none; transition: all 150ms ease-out; white-space: nowrap; position: relative; -webkit-user-select: none; user-select: none; }
+.btn:focus-visible { outline: 2px solid var(--black); outline-offset: 2px; }
+.btn-primary { background: var(--red); color: #fff; border-radius: var(--r-lg); padding: 14px 28px; }
+.btn-primary:hover { background: var(--red-hover); transform: translateY(-1px); box-shadow: var(--s3); }
+.btn-primary:active { background: var(--red-active); transform: scale(.98); box-shadow: none; }
+.btn-primary:disabled { background: #e5e7eb; color: #aaa; cursor: not-allowed; transform: none; pointer-events: none; }
+.btn-secondary { background: transparent; color: var(--red); border-radius: var(--r-lg); padding: 13px 27px; border: 1.5px solid var(--red); }
+.btn-secondary:hover { background: var(--red-tint); transform: translateY(-1px); }
+.btn-secondary:active { background: var(--red-tint-dark); transform: scale(.98); }
+.btn-secondary:disabled { border-color: var(--border); color: #bbb; cursor: not-allowed; pointer-events: none; transform: none; }
+.btn-ghost { background: transparent; color: var(--text-secondary); border-radius: var(--r-lg); padding: 13px 27px; border: 1.5px solid var(--border); }
+.btn-ghost:hover { border-color: var(--border-hover); background: var(--surface-secondary); transform: translateY(-1px); }
+.btn-ghost:active { background: var(--border); transform: scale(.98); }
+.btn-ghost:disabled { color: #ccc; border-color: var(--border); cursor: not-allowed; pointer-events: none; transform: none; }
+.btn-danger { background: #fff5f5; color: #cc0000; border-radius: var(--r-lg); padding: 13px 27px; border: 1.5px solid #ffb3b3; }
+.btn-danger:hover { background: #ffe5e5; border-color: #ff8080; transform: translateY(-1px); }
+.btn-link { background: transparent; color: var(--red); padding: 4px 2px; border-radius: var(--r-xs); text-decoration: underline; text-underline-offset: 3px; font-size: 14px; font-weight: 500; }
+.btn-link:hover { color: var(--red-hover); }
+.btn-icon { width: 44px; height: 44px; padding: 0; border-radius: var(--r-md); border: 1.5px solid var(--border); background: var(--surface); color: var(--text-secondary); font-size: 20px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; transition: all 150ms; }
+.btn-icon:hover { border-color: var(--red); color: var(--red); background: var(--red-tint); transform: translateY(-1px); }
+.btn-icon:active { transform: scale(.95); }
+.btn-icon.icon-filled { background: var(--red); border-color: var(--red); color: #fff; }
+.btn-sm { font-size: 13px; padding: 9px 18px; }
+.btn-md { font-size: 15px; padding: 14px 28px; }
+.btn-lg { font-size: 17px; padding: 17px 36px; }
+.btn-full { width: 100%; }
+.btn-loading-state { background: var(--red-tint); color: var(--red); border-radius: var(--r-lg); padding: 14px 28px; border: 1.5px solid var(--red-tint-dark); cursor: wait; pointer-events: none; display: inline-flex; align-items: center; gap: 8px; font-family: var(--font); font-size: 15px; font-weight: 600; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.spinner { width: 16px; height: 16px; border: 2px solid currentColor; border-top-color: transparent; border-radius: 50%; animation: spin 600ms linear infinite; flex-shrink: 0; }
+.btn-cart { background: var(--red); color: #fff; border-radius: var(--r-lg); padding: 12px 20px; font-size: 14px; font-weight: 600; border: none; display: inline-flex; align-items: center; gap: 8px; transition: all 150ms ease-out; cursor: pointer; font-family: var(--font); }
+.btn-cart:hover { background: var(--red-hover); transform: translateY(-1px); box-shadow: var(--s3); }
+.btn-cart:active { transform: scale(.97); }
+.btn-cart.added { background: #1e8c45; animation: pop 300ms ease-out; }
+@keyframes pop { 0% { transform: scale(.94); } 60% { transform: scale(1.04); } 100% { transform: scale(1); } }
+.two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-bottom: 24px; }
+.spec-table { width: 100%; border-collapse: collapse; font-size: 13px; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; overflow: hidden; margin-bottom: 24px; }
+.spec-table th { text-align: left; padding: 11px 16px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: var(--text-muted); background: var(--surface-secondary); border-bottom: 1px solid var(--border); }
+.spec-table td { padding: 12px 16px; border-bottom: 1px solid var(--border); color: var(--text-secondary); vertical-align: top; line-height: 1.5; }
+.spec-table tr:last-child td { border-bottom: none; }
+.spec-table code { font-family: var(--mono); font-size: 12px; background: var(--surface-secondary); padding: 2px 6px; border-radius: 4px; border: 1px solid var(--border); color: var(--red); }
+kbd { font-family: var(--mono); font-size: 11px; padding: 2px 7px; border-radius: 4px; background: var(--surface-secondary); border: 1px solid var(--border-hover); color: var(--text-secondary); box-shadow: 0 1px 0 var(--border-hover); }
+.divider { border: none; border-top: 1px solid var(--border); margin: 48px 0; }
+.annotation { display: flex; gap: 10px; align-items: flex-start; padding: 10px 14px; border-radius: var(--r-sm); font-size: 12px; line-height: 1.6; margin-bottom: 8px; }
+.annotation.must { background: #fff5f7; border-left: 3px solid var(--red); }
+.annotation.should { background: var(--surface-secondary); border-left: 3px solid var(--border-hover); }
+.annotation.dont { background: #fff5f5; border-left: 3px solid #cc0000; }
+.ann-tag { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .07em; padding: 1px 7px; border-radius: 10px; white-space: nowrap; margin-top: 1px; }
+.must .ann-tag { background: var(--red); color: #fff; }
+.should .ann-tag { background: var(--border); color: var(--text-secondary); }
+.dont .ann-tag { background: #cc0000; color: #fff; }
+.pill-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+h2.subsection { font-size: 18px; font-weight: 600; margin-bottom: 16px; color: var(--text-primary); }
+</style>
+</head>
+<body>
+
+<header class="page-header">
+  <div class="logo">
+    <div class="logo-mark">
+      <svg viewBox="0 0 20 20"><path d="M10 2a8 8 0 100 16A8 8 0 0010 2zm0 3a1.5 1.5 0 110 3 1.5 1.5 0 010-3zm0 5c1.66 0 5 .84 5 2.5V14H5v-1.5C5 10.84 8.34 10 10 10z"/></svg>
+    </div>
+    <span class="logo-text">Halodoc</span>
+    <span class="logo-sub">Button component · design.md v1.0</span>
+  </div>
+  <span class="header-badge">WCAG 2.2 AA</span>
+</header>
+
+<main class="page">
+
+  <div class="section-label">Component preview</div>
+  <h1 class="section-title">Button</h1>
+  <p class="section-desc">All variants, states, sizes, and interaction behaviors. Use semantic tokens throughout — no raw hex values in implementation.</p>
+
+  <!-- PRIMARY VARIANTS -->
+  <div class="preview-block">
+    <div class="preview-header">
+      <span class="preview-name">Primary variants</span>
+      <span class="preview-token">radius.lg · font.size.md · color.text.tertiary</span>
+    </div>
+    <div class="preview-canvas">
+      <button class="btn btn-primary btn-md">Add to cart</button>
+      <button class="btn btn-secondary btn-md">View details</button>
+      <button class="btn btn-ghost btn-md">Save for later</button>
+      <button class="btn btn-link">See all products</button>
+      <button class="btn btn-danger btn-md">Remove item</button>
+    </div>
+    <div class="preview-footer">
+      <span class="spec-chip"><span class="spec-dot"></span>bg: color.text.tertiary (#e0004d)</span>
+      <span class="spec-chip"><span class="spec-dot" style="background:#333"></span>border: color.border.default</span>
+      <span class="spec-chip"><span class="spec-dot" style="background:#fce6ed;border:1px solid #e0004d"></span>tint: color.surface.strong</span>
+    </div>
+  </div>
+
+  <!-- SIZE SCALE -->
+  <div class="preview-block">
+    <div class="preview-header">
+      <span class="preview-name">Size scale</span>
+      <span class="preview-token">sm · md · lg · full-width</span>
+    </div>
+    <div class="preview-canvas" style="flex-direction:column;align-items:flex-start;gap:14px">
+      <div class="pill-row">
+        <button class="btn btn-primary btn-sm">Small — 13px</button>
+        <button class="btn btn-secondary btn-sm">Secondary sm</button>
+        <button class="btn btn-ghost btn-sm">Ghost sm</button>
+      </div>
+      <div class="pill-row">
+        <button class="btn btn-primary btn-md">Medium — 15px</button>
+        <button class="btn btn-secondary btn-md">Secondary md</button>
+        <button class="btn btn-ghost btn-md">Ghost md</button>
+      </div>
+      <div class="pill-row">
+        <button class="btn btn-primary btn-lg">Large — 17px</button>
+        <button class="btn btn-secondary btn-lg">Secondary lg</button>
+      </div>
+      <button class="btn btn-primary btn-md btn-full">Full-width — mobile primary CTA (&lt;480px)</button>
+    </div>
+    <div class="preview-footer">
+      <span class="spec-chip"><span class="spec-dot"></span>min touch target: 44×44px mobile</span>
+      <span class="spec-chip"><span class="spec-dot" style="background:#333"></span>full-width on &lt;480px breakpoint</span>
+    </div>
+  </div>
+
+  <!-- STATE MATRIX -->
+  <h2 class="subsection">State matrix — all 7 states</h2>
+  <div class="state-matrix">
+    <div class="matrix-header">Variant</div>
+    <div class="matrix-header">Default</div>
+    <div class="matrix-header">Hover</div>
+    <div class="matrix-header">Focus-visible</div>
+    <div class="matrix-header">Active</div>
+    <div class="matrix-header">Disabled</div>
+
+    <div class="matrix-row-label">Primary</div>
+    <div class="matrix-cell"><button class="btn btn-primary btn-sm">Add to cart</button></div>
+    <div class="matrix-cell"><button class="btn btn-primary btn-sm" style="background:#b8003f;transform:translateY(-1px);box-shadow:var(--s3)">Add to cart</button></div>
+    <div class="matrix-cell"><button class="btn btn-primary btn-sm" style="outline:2px solid #000;outline-offset:2px">Add to cart</button></div>
+    <div class="matrix-cell"><button class="btn btn-primary btn-sm" style="background:#93002f;transform:scale(.98)">Add to cart</button></div>
+    <div class="matrix-cell"><button class="btn btn-primary btn-sm" disabled>Add to cart</button></div>
+
+    <div class="matrix-row-label">Secondary</div>
+    <div class="matrix-cell"><button class="btn btn-secondary btn-sm">View details</button></div>
+    <div class="matrix-cell"><button class="btn btn-secondary btn-sm" style="background:var(--red-tint);transform:translateY(-1px)">View details</button></div>
+    <div class="matrix-cell"><button class="btn btn-secondary btn-sm" style="outline:2px solid #000;outline-offset:2px">View details</button></div>
+    <div class="matrix-cell"><button class="btn btn-secondary btn-sm" style="background:var(--red-tint-dark);transform:scale(.98)">View details</button></div>
+    <div class="matrix-cell"><button class="btn btn-secondary btn-sm" disabled>View details</button></div>
+
+    <div class="matrix-row-label no-bottom">Ghost</div>
+    <div class="matrix-cell no-bottom"><button class="btn btn-ghost btn-sm">Save later</button></div>
+    <div class="matrix-cell no-bottom"><button class="btn btn-ghost btn-sm" style="border-color:var(--border-hover);background:var(--surface-secondary);transform:translateY(-1px)">Save later</button></div>
+    <div class="matrix-cell no-bottom"><button class="btn btn-ghost btn-sm" style="outline:2px solid #000;outline-offset:2px">Save later</button></div>
+    <div class="matrix-cell no-bottom"><button class="btn btn-ghost btn-sm" style="background:var(--border);transform:scale(.98)">Save later</button></div>
+    <div class="matrix-cell no-bottom"><button class="btn btn-ghost btn-sm" disabled>Save later</button></div>
+  </div>
+
+  <!-- LOADING + ERROR -->
+  <div class="two-col">
+    <div class="preview-block">
+      <div class="preview-header">
+        <span class="preview-name">Loading state</span>
+        <span class="preview-token">aria-busy="true"</span>
+      </div>
+      <div class="preview-canvas" style="flex-direction:column;gap:12px;align-items:flex-start">
+        <div class="btn-loading-state">
+          <span class="spinner"></span>Loading…
+        </div>
+        <button class="btn btn-primary btn-md" style="pointer-events:none;opacity:.8;cursor:wait">
+          <span class="spinner" style="border-color:rgba(255,255,255,.4);border-top-color:#fff"></span>Processing…
+        </button>
+      </div>
+      <div class="preview-footer">
+        <span class="spec-chip"><span class="spec-dot"></span>cursor: wait</span>
+        <span class="spec-chip"><span class="spec-dot" style="background:#333"></span>pointer-events: none</span>
+      </div>
+    </div>
+
+    <div class="preview-block">
+      <div class="preview-header">
+        <span class="preview-name">Error state</span>
+        <span class="preview-token">aria-live="assertive"</span>
+      </div>
+      <div class="preview-canvas" style="flex-direction:column;gap:8px;align-items:flex-start">
+        <button class="btn btn-danger btn-md" style="border-color:#cc0000;background:#fff5f5;color:#cc0000">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+          Payment failed
+        </button>
+        <div style="font-size:12px;color:#cc0000;display:flex;gap:6px;align-items:center" role="alert" aria-live="assertive">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+          Check your card details and try again
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ICON BUTTONS -->
+  <div class="preview-block">
+    <div class="preview-header">
+      <span class="preview-name">Icon buttons</span>
+      <span class="preview-token">44×44px · radius.md · aria-label required</span>
+    </div>
+    <div class="preview-canvas" style="gap:12px">
+      <button class="btn-icon" aria-label="Add to wishlist">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path></svg>
+      </button>
+      <button class="btn-icon icon-filled" aria-label="Wishlisted">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path></svg>
+      </button>
+      <button class="btn-icon" aria-label="Share product">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line></svg>
+      </button>
+      <button class="btn-icon" aria-label="Remove item">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"></path></svg>
+      </button>
+      <button class="btn-icon" aria-label="Cart — 3 items" style="position:relative">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="21" r="1"></circle><circle cx="20" cy="21" r="1"></circle><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path></svg>
+        <span style="position:absolute;top:-4px;right:-4px;width:18px;height:18px;background:var(--red);color:#fff;border-radius:50%;font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center;border:2px solid #fff">3</span>
+      </button>
+    </div>
+    <div class="preview-footer">
+      <span class="spec-chip"><span class="spec-dot"></span>all icon buttons require aria-label</span>
+      <span class="spec-chip"><span class="spec-dot" style="background:#333"></span>decorative icons: aria-hidden="true"</span>
+    </div>
+  </div>
+
+  <!-- ADD TO CART INTERACTIVE -->
+  <div class="preview-block">
+    <div class="preview-header">
+      <span class="preview-name">Add to cart — interactive demo</span>
+      <span class="preview-token">success feedback · 300ms pop · 2s revert</span>
+    </div>
+    <div class="preview-canvas gray" style="gap:24px;flex-wrap:wrap">
+      <div style="background:#fff;border-radius:12px;border:1px solid var(--border);padding:16px;width:200px;box-shadow:var(--s2)">
+        <div style="height:100px;background:var(--red-tint);border-radius:8px;display:flex;align-items:center;justify-content:center;margin-bottom:12px">
+          <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#e0004d" stroke-width="1.5"><path d="M9 3H5a2 2 0 00-2 2v4m6-6h10a2 2 0 012 2v4M9 3v18m0 0h10a2 2 0 002-2V9M9 21H5a2 2 0 01-2-2V9m0 0h18"/></svg>
+        </div>
+        <div style="font-size:13px;font-weight:600;margin-bottom:2px">Paracetamol 500mg</div>
+        <div style="font-size:11px;color:var(--text-muted);margin-bottom:10px">Box of 10 tablets</div>
+        <div style="display:flex;align-items:baseline;gap:6px;margin-bottom:10px">
+          <span style="font-size:15px;font-weight:700;color:var(--red)">Rp 12.500</span>
+          <del style="font-size:11px;color:#bbb">Rp 15.600</del>
+        </div>
+        <button class="btn-cart" id="cart1" onclick="addToCart('cart1')" style="width:100%;font-size:13px;padding:10px 16px;justify-content:center">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" id="cart1-icon"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 002 1.61h9.72a2 2 0 002-1.61L23 6H6"/></svg>
+          <span id="cart1-text">Add to cart</span>
+        </button>
+      </div>
+      <div style="background:#fff;border-radius:12px;border:1px solid var(--border);padding:16px;width:200px;box-shadow:var(--s2)">
+        <div style="height:100px;background:#e8f5e9;border-radius:8px;display:flex;align-items:center;justify-content:center;margin-bottom:12px">
+          <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#2e7d32" stroke-width="1.5"><path d="M12 22C6.5 22 2 17.5 2 12S6.5 2 12 2s10 4.5 10 10-4.5 10-10 10z"/><path d="M8 12l3 3 5-5"/></svg>
+        </div>
+        <div style="font-size:13px;font-weight:600;margin-bottom:2px">Vitamin C 1000mg</div>
+        <div style="font-size:11px;color:var(--text-muted);margin-bottom:10px">30 effervescent tabs</div>
+        <div style="display:flex;align-items:baseline;gap:6px;margin-bottom:10px">
+          <span style="font-size:15px;font-weight:700;color:var(--red)">Rp 45.000</span>
+        </div>
+        <button class="btn-cart" id="cart2" onclick="addToCart('cart2')" style="width:100%;font-size:13px;padding:10px 16px;justify-content:center">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" id="cart2-icon"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 002 1.61h9.72a2 2 0 002-1.61L23 6H6"/></svg>
+          <span id="cart2-text">Add to cart</span>
+        </button>
+      </div>
+    </div>
+    <div class="preview-footer">
+      <span class="spec-chip"><span class="spec-dot"></span>click buttons to test live feedback</span>
+      <span class="spec-chip"><span class="spec-dot" style="background:#1e8c45"></span>success: green + checkmark + 2s revert</span>
+    </div>
+  </div>
+
+  <!-- ON DARK -->
+  <div class="preview-block">
+    <div class="preview-header">
+      <span class="preview-name">On dark surface</span>
+      <span class="preview-token">focus outline: color.surface.muted (#fff)</span>
+    </div>
+    <div class="preview-canvas dark">
+      <button class="btn btn-primary btn-md">Add to cart</button>
+      <button class="btn btn-md" style="background:transparent;color:#fff;border:1.5px solid rgba(255,255,255,.3);border-radius:var(--r-lg);padding:13px 27px;font-family:var(--font);font-weight:600;cursor:pointer;transition:all 150ms">View details</button>
+      <button class="btn btn-md" style="background:transparent;color:rgba(255,255,255,.35);border:1.5px solid rgba(255,255,255,.1);border-radius:var(--r-lg);padding:13px 27px;font-family:var(--font);font-weight:600;cursor:not-allowed">Disabled</button>
+    </div>
+    <div class="preview-footer">
+      <span class="spec-chip" style="color:#aaa"><span class="spec-dot" style="background:#fff"></span>focus outline: 2px solid #fff on dark surfaces</span>
+    </div>
+  </div>
+
+  <hr class="divider">
+
+  <!-- KEYBOARD SPEC -->
+  <h2 class="subsection">Keyboard &amp; interaction spec</h2>
+  <table class="spec-table">
+    <thead>
+      <tr><th>Key / event</th><th>Behavior</th><th>Notes</th></tr>
+    </thead>
+    <tbody>
+      <tr><td><kbd>Enter</kbd> / <kbd>Space</kbd></td><td>Trigger action</td><td>Both must fire <code>click</code> on <code>&lt;button&gt;</code></td></tr>
+      <tr><td><kbd>Tab</kbd></td><td>Focus next interactive element</td><td>Follows visual DOM order</td></tr>
+      <tr><td><kbd>Shift</kbd>+<kbd>Tab</kbd></td><td>Focus previous element</td><td>No skip unless <code>disabled</code></td></tr>
+      <tr><td>Pointer hover</td><td>Hover state — cursor: pointer</td><td>translateY(−1px) + shadow.3 · 150ms</td></tr>
+      <tr><td>Pointer down</td><td>Active — scale(.98)</td><td>150ms ease-out</td></tr>
+      <tr><td>Touch tap</td><td>Same as click — no hover</td><td>Min 44×44px hit area</td></tr>
+      <tr><td><code>:focus-visible</code></td><td>2px solid outline, offset 2px</td><td>Keyboard only. Never use <code>:focus</code> alone.</td></tr>
+    </tbody>
+  </table>
+
+  <!-- ANATOMY RULES -->
+  <h2 class="subsection">Anatomy rules</h2>
+  <div class="annotation must"><span class="ann-tag">must</span>Label must be a descriptive action verb: "Add to cart", "Confirm order". Never "Click here", "Submit", or context-free "OK".</div>
+  <div class="annotation must"><span class="ann-tag">must</span>All 7 states implemented before ship: default, hover, focus-visible, active, disabled, loading, error.</div>
+  <div class="annotation must"><span class="ann-tag">must</span>Minimum touch target 44×44px mobile. Desktop minimum height: 48px.</div>
+  <div class="annotation must"><span class="ann-tag">must</span>Focus outline: <code>outline: 2px solid color.surface.base</code>, <code>outline-offset: 2px</code>. Never suppress without replacement.</div>
+  <div class="annotation must"><span class="ann-tag">must</span><code>radius.lg</code> (50px) for pill buttons. <code>radius.md</code> (12px) for icon buttons.</div>
+  <div class="annotation should"><span class="ann-tag">should</span>Loading buttons disable pointer-events and show spinner + text label. Avoid icon-only loading without label.</div>
+  <div class="annotation should"><span class="ann-tag">should</span>Success feedback (add to cart) lasts 2000ms then reverts to default.</div>
+  <div class="annotation dont"><span class="ann-tag">don't</span>Use raw hex values. All colors reference tokens: <code>color.text.tertiary</code>, not <code>#e0004d</code>.</div>
+  <div class="annotation dont"><span class="ann-tag">don't</span>Wrap entire product card in <code>&lt;button&gt;</code>. Navigation = <code>&lt;a&gt;</code>, action = separate <code>&lt;button&gt;</code>.</div>
+  <div class="annotation dont"><span class="ann-tag">don't</span>Use <code>cursor: default</code> on hover. Always <code>cursor: pointer</code> on enabled buttons.</div>
+
+  <hr class="divider">
+
+  <!-- TOKEN REFERENCE -->
+  <h2 class="subsection">Token reference</h2>
+  <table class="spec-table">
+    <thead>
+      <tr><th>Token</th><th>Value</th><th>Usage</th></tr>
+    </thead>
+    <tbody>
+      <tr><td><code>color.text.tertiary</code></td><td style="font-family:var(--mono);color:var(--red)">#e0004d</td><td>Primary bg, secondary border + text</td></tr>
+      <tr><td><code>color.surface.strong</code></td><td style="font-family:var(--mono)">#fce6ed</td><td>Secondary hover bg, loading bg</td></tr>
+      <tr><td><code>color.surface.muted</code></td><td style="font-family:var(--mono)">#ffffff</td><td>Primary label, ghost surface</td></tr>
+      <tr><td><code>color.border.default</code></td><td style="font-family:var(--mono)">#e5e7eb</td><td>Ghost border, disabled state</td></tr>
+      <tr><td><code>color.surface.base</code></td><td style="font-family:var(--mono)">#000000</td><td>Focus outline on light surfaces</td></tr>
+      <tr><td><code>radius.lg</code></td><td style="font-family:var(--mono)">50px</td><td>All pill-style buttons</td></tr>
+      <tr><td><code>radius.md</code></td><td style="font-family:var(--mono)">12px</td><td>Icon buttons</td></tr>
+      <tr><td><code>font.size.md</code></td><td style="font-family:var(--mono)">16px</td><td>Default label size</td></tr>
+      <tr><td><code>motion.duration.instant</code></td><td style="font-family:var(--mono)">150ms</td><td>Hover, active transitions</td></tr>
+      <tr><td><code>motion.duration.fast</code></td><td style="font-family:var(--mono)">280ms</td><td>Loading state enter</td></tr>
+      <tr><td><code>shadow.3</code></td><td style="font-family:var(--mono);font-size:11px">rgba(0,0,0,.2) 0 2px 4px</td><td>Hover elevation</td></tr>
+    </tbody>
+  </table>
+
+</main>
+
+<script>
+function addToCart(id) {
+  const btn = document.getElementById(id);
+  const text = document.getElementById(id + '-text');
+  const icon = document.getElementById(id + '-icon');
+  if (btn.classList.contains('added')) return;
+  btn.classList.add('added');
+  icon.innerHTML = '<path d="M20 6L9 17l-5-5" stroke="currentColor" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>';
+  text.textContent = 'Added!';
+  setTimeout(() => {
+    btn.classList.remove('added');
+    icon.innerHTML = '<circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 002 1.61h9.72a2 2 0 002-1.61L23 6H6"/>';
+    text.textContent = 'Add to cart';
+  }, 2000);
+}
+</script>
+
+</body>
+</html>

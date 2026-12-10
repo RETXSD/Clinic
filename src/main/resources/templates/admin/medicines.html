@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <meta name="description" content="Medicine Management — ClinicIS"/>
+  <title>Medicines — ClinicIS</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous"/>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet"/>
+  <th:block th:replace="~{layout/base :: headLinks}"></th:block>
+  <link rel="stylesheet" th:href="@{/css/clinic.css}"/>
+</head>
+<body>
+<div class="app-layout">
+  <th:block th:insert="~{layout/base :: sidebar(${user}, 'medicines', ${unreadCount})}"></th:block>
+  <div class="main-content">
+    <th:block th:insert="~{layout/base :: topbar('Medicine Management', ${unreadCount})}"></th:block>
+    <main class="page-content">
+
+      <div class="alert alert-success" th:if="${successMsg}" th:text="${successMsg}"></div>
+
+      <div class="page-header">
+        <div>
+          <h1><i class="las la-pills"></i> Medicines</h1>
+          <p>Manage medicine catalogue and stock levels</p>
+        </div>
+        <button class="btn btn-primary" id="open-add-med-btn"
+                onclick="document.getElementById('addMedModal').classList.add('open')">
+          <i class="las la-plus-circle"></i> Add Medicine
+        </button>
+      </div>
+
+      <div class="card">
+        <div th:if="${medicines.isEmpty()}" class="empty-state">
+          <div class="empty-state-icon"><i class="las la-pills"></i></div>
+          <h3>No medicines registered</h3>
+          <p>Add your first medicine to start managing stock.</p>
+        </div>
+        <div th:if="${!medicines.isEmpty()}" class="table-wrapper">
+          <table>
+            <thead>
+              <tr><th>#</th><th>Name</th><th>Unit</th><th>Price</th><th>Total stock</th><th>Reserved</th><th>Available</th><th>Actions</th></tr>
+            </thead>
+            <tbody>
+              <tr th:each="m, i : ${medicines}">
+                <td th:text="${i.count}" style="color:var(--hd-muted);font-size:12px">1</td>
+                <td style="font-weight:500" th:text="${m.name}">—</td>
+                <td th:text="${m.unit}">—</td>
+                <td th:text="'Rp ' + ${#numbers.formatDecimal(m.price,1,'COMMA',0,'POINT')}">—</td>
+                <td>
+                  <span th:class="${m.stock <= 10} ? 'badge badge-cancelled' : 'badge badge-confirmed'"
+                        th:text="${m.stock}">0</span>
+                </td>
+                <td th:text="${m.reservedStock}">0</td>
+                <td><span class="badge" th:classappend="${m.stock - m.reservedStock <= 10} ? ' badge-cancelled' : ' badge-confirmed'" th:text="${m.stock - m.reservedStock}">0</span></td>
+                <td class="td-actions">
+                  <!-- Update stock -->
+                  <form th:action="@{/admin/medicines/{id}/stock(id=${m.id})}" method="post"
+                        style="display:flex;gap:6px;align-items:center">
+                    <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                    <input type="number" name="stock" class="form-control"
+                           style="width:72px;min-height:36px;padding:4px 8px;font-size:13px"
+                           th:value="${m.stock}" min="0"/>
+                    <button class="btn btn-warning btn-sm">Update</button>
+                  </form>
+                  <!-- Delete -->
+                  <form th:action="@{/admin/medicines/{id}/delete(id=${m.id})}" method="post"
+                        onsubmit="return confirm('Delete this medicine?')">
+                    <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                    <button class="btn btn-danger btn-sm">Delete</button>
+                  </form>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Add Medicine Modal -->
+      <div class="modal-overlay" id="addMedModal"
+           onclick="if(event.target===this)this.classList.remove('open')">
+        <div class="modal" role="dialog" aria-modal="true" aria-labelledby="med-modal-title">
+          <div class="modal-title" id="med-modal-title"><i class="las la-pills"></i> Add Medicine</div>
+          <form th:action="@{/admin/medicines/create}" method="post">
+            <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+            <div class="grid-2">
+              <div class="form-group">
+                <label class="form-label" for="med-name">Name</label>
+                <input id="med-name" type="text" name="name" class="form-control"
+                       required placeholder="e.g. Paracetamol 500mg"/>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="med-unit">Unit</label>
+                <input id="med-unit" type="text" name="unit" class="form-control"
+                       required placeholder="tablet / bottle / sachet"/>
+              </div>
+            </div>
+            <div class="grid-2">
+              <div class="form-group">
+                <label class="form-label" for="med-price">Price (Rp)</label>
+                <input id="med-price" type="number" name="price" class="form-control"
+                       required min="0" step="0.01" placeholder="5000"/>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="med-stock">Initial Stock</label>
+                <input id="med-stock" type="number" name="stock" class="form-control"
+                       required min="0" placeholder="100"/>
+              </div>
+            </div>
+            <div class="modal-footer">
+              <button type="button" class="btn btn-secondary"
+                      onclick="document.getElementById('addMedModal').classList.remove('open')">
+                Cancel
+              </button>
+              <button type="submit" class="btn btn-primary">Add Medicine</button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+    </main>
+  </div>
+</div>
+<th:block th:insert="~{layout/base :: scripts}"></th:block>
+</body>
+</html>

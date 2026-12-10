@@ -1,0 +1,24 @@
+package org.example.clinic.service;
+
+import org.example.clinic.entity.Doctor;
+import org.example.clinic.entity.DoctorSchedule;
+import org.example.clinic.entity.Specialization;
+
+import java.util.List;
+import java.util.Optional;
+
+public interface DoctorService {
+    Doctor save(Doctor doctor);
+    void update(Doctor doctor);
+    void deleteById(Integer id);
+    Optional<Doctor> findById(Integer id);
+    Optional<Doctor> findByUserId(Integer userId);
+    List<Doctor> findAll();
+    List<Doctor> findAllActive();
+    List<Doctor> findBySpecialization(Specialization specialization);
+
+    // Schedule management
+    void saveSchedule(DoctorSchedule schedule);
+    void deleteSchedule(Integer scheduleId);
+    List<DoctorSchedule> findSchedulesByDoctorId(Integer doctorId);
+}

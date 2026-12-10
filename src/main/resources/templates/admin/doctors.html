@@ -19,6 +19,7 @@
     <main class="page-content">
 
       <div class="alert alert-success" th:if="${successMsg}" th:text="${successMsg}"></div>
+      <div class="alert alert-error"   th:if="${errorMsg}"   th:text="${errorMsg}"></div>
 
       <div class="page-header">
         <div>
@@ -79,17 +80,17 @@
             <div class="form-group">
               <label class="form-label" for="doc-name">Full Name</label>
               <input id="doc-name" type="text" name="name" class="form-control"
-                     required placeholder="e.g. Dr. Ahmad Santoso"/>
+                     required maxlength="100" placeholder="e.g. Dr. Ahmad Santoso"/>
             </div>
             <div class="form-group">
               <label class="form-label" for="doc-email">Email (for login)</label>
               <input id="doc-email" type="email" name="email" class="form-control"
-                     required placeholder="dr.ahmad@clinic.id"/>
+                     required maxlength="100" placeholder="dr.ahmad@clinic.id"/>
             </div>
             <div class="form-group">
               <label class="form-label" for="doc-password">Password</label>
               <input id="doc-password" type="password" name="password" class="form-control"
-                     required minlength="6" placeholder="Min 6 characters"/>
+                     required minlength="8" placeholder="Min 8 characters"/>
             </div>
             <div class="form-group">
               <label class="form-label" for="doc-spec">Specialization</label>

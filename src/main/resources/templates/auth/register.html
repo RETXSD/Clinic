@@ -98,7 +98,7 @@
           <label class="split-form-label" for="name">Full name</label>
           <div class="split-input-wrapper">
             <input id="name" type="text" name="name" class="split-form-control"
-                   placeholder="e.g. Zhang Wei" required autocomplete="name"/>
+                   placeholder="e.g. Zhang Wei" required maxlength="100" autocomplete="name"/>
             <span class="split-input-icon"><i class="fas fa-user"></i></span>
           </div>
         </div>
@@ -108,7 +108,7 @@
           <label class="split-form-label" for="email">Email address</label>
           <div class="split-input-wrapper">
             <input id="email" type="email" name="email" class="split-form-control"
-                   placeholder="you@example.com" required autocomplete="email"/>
+                   placeholder="you@example.com" required maxlength="100" autocomplete="email"/>
             <span class="split-input-icon"><i class="fas fa-envelope"></i></span>
           </div>
         </div>
@@ -118,7 +118,7 @@
           <label class="split-form-label" for="password">Password</label>
           <div class="split-input-wrapper">
             <input id="password" type="password" name="password" class="split-form-control password-input"
-                   placeholder="Min 6 characters" required minlength="6" autocomplete="new-password"/>
+                   placeholder="Min 8 characters" required minlength="8" autocomplete="new-password"/>
             <span class="split-input-icon"><i class="fas fa-lock"></i></span>
             <button type="button" class="split-password-toggle" id="password-toggle" aria-label="Toggle password visibility">
               <i class="fas fa-eye" id="password-toggle-icon"></i>

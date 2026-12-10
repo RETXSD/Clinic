@@ -1,0 +1,13 @@
+spring:
+  datasource:
+    url: ${DB_URL:jdbc:mysql://localhost:3307/clinic}
+    username: ${DB_USERNAME:root}
+    password: ${DB_PASSWORD:}
+
+  thymeleaf:
+    cache: false
+
+logging:
+  level:
+    org.springframework.security: DEBUG
+    org.springframework.jdbc: DEBUG

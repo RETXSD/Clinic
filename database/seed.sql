@@ -1,5 +1,6 @@
 -- ============================================
 -- ClinicIS demo data
+-- DEMO DATA ONLY. All demo accounts share the same password. NEVER LOAD IN PRODUCTION.
 -- Run after database/schema.sql.
 -- Demo password for every account: password
 -- BCrypt hash generated for the password above.

@@ -1,9 +1,13 @@
 package org.example.clinic.controller;
 
-import org.example.clinic.entity.User;
+import jakarta.validation.Valid;
+import org.example.clinic.controller.form.UserCreationForm;
+import org.example.clinic.controller.form.UserFormErrors;
 import org.example.clinic.service.UserService;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
+import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
@@ -42,16 +46,20 @@ public class AuthController {
     }
 
     @PostMapping("/register")
-    public String register(@RequestParam String name,
-                           @RequestParam String email,
-                           @RequestParam String password,
+    public String register(@Valid @ModelAttribute UserCreationForm form,
+                           BindingResult bindingResult,
                            RedirectAttributes redirect) {
+        if (bindingResult.hasErrors()) {
+            redirect.addFlashAttribute("errorMsg", UserFormErrors.firstMessage(bindingResult));
+            return "redirect:/register";
+        }
+
         try {
-            userService.register(name, email, password, "PATIENT");
+            userService.register(form.name(), form.email(), form.password(), "PATIENT");
             redirect.addFlashAttribute("successMsg", "Registration successful! Please login.");
             return "redirect:/login";
-        } catch (IllegalArgumentException e) {
-            redirect.addFlashAttribute("errorMsg", e.getMessage());
+        } catch (IllegalArgumentException | DataIntegrityViolationException e) {
+            redirect.addFlashAttribute("errorMsg", UserFormErrors.REGISTRATION_EMAIL_UNAVAILABLE);
             return "redirect:/register";
         }
     }

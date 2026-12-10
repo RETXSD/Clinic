@@ -1,11 +1,16 @@
 package org.example.clinic.controller;
 
+import jakarta.validation.Valid;
+import org.example.clinic.controller.form.UserCreationForm;
+import org.example.clinic.controller.form.UserFormErrors;
 import org.example.clinic.entity.*;
 import org.example.clinic.service.*;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
+import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
@@ -69,14 +74,28 @@ public class AdminController {
     }
 
     @PostMapping("/users/create")
-    public String createUser(@RequestParam String name,
-                             @RequestParam String email,
-                             @RequestParam String password,
+    public String createUser(@Valid @ModelAttribute UserCreationForm form,
+                             BindingResult bindingResult,
                              @RequestParam String role,
                              RedirectAttributes redirect) {
+        if (bindingResult.hasErrors()) {
+            redirect.addFlashAttribute("errorMsg", UserFormErrors.firstMessage(bindingResult));
+            return "redirect:/admin/users";
+        }
+
+        Role selectedRole;
         try {
-            userService.register(name, email, password, role);
+            selectedRole = Role.valueOf(role.toUpperCase(java.util.Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            redirect.addFlashAttribute("errorMsg", "Choose a valid user role.");
+            return "redirect:/admin/users";
+        }
+
+        try {
+            userService.register(form.name(), form.email(), form.password(), selectedRole.name());
             redirect.addFlashAttribute("successMsg", "User created successfully.");
+        } catch (IllegalArgumentException | DataIntegrityViolationException e) {
+            redirect.addFlashAttribute("errorMsg", UserFormErrors.REGISTRATION_EMAIL_UNAVAILABLE);
         } catch (Exception e) {
             redirect.addFlashAttribute("errorMsg", e.getMessage());
         }
@@ -102,29 +121,43 @@ public class AdminController {
     }
 
     @PostMapping("/doctors/create")
-    public String createDoctor(@RequestParam String name,
-                               @RequestParam String email,
-                               @RequestParam String password,
+    public String createDoctor(@Valid @ModelAttribute UserCreationForm form,
+                               BindingResult bindingResult,
                                @RequestParam String specialization,
                                RedirectAttributes redirect) {
-        try {
-            // 1. Create login account for the doctor
-            userService.register(name, email, password, "DOCTOR");
+        if (bindingResult.hasErrors()) {
+            redirect.addFlashAttribute("errorMsg", UserFormErrors.firstMessage(bindingResult));
+            return "redirect:/admin/doctors";
+        }
 
-            // 2. Find the newly created user
-            Integer userId = userService.findByEmail(email)
+        Specialization doctorSpecialization;
+        try {
+            doctorSpecialization = Specialization.valueOf(specialization);
+        } catch (IllegalArgumentException e) {
+            redirect.addFlashAttribute("errorMsg", "Choose a valid specialization.");
+            return "redirect:/admin/doctors";
+        }
+
+        try {
+            userService.register(form.name(), form.email(), form.password(), "DOCTOR");
+        } catch (IllegalArgumentException | DataIntegrityViolationException e) {
+            redirect.addFlashAttribute("errorMsg", UserFormErrors.REGISTRATION_EMAIL_UNAVAILABLE);
+            return "redirect:/admin/doctors";
+        }
+
+        try {
+            Integer userId = userService.findByEmail(form.email())
                     .orElseThrow(() -> new IllegalStateException("User not found after creation"))
                     .getId();
 
-            // 3. Create doctor profile linked to the user
             Doctor doctor = Doctor.builder()
                     .userId(userId)
-                    .name(name)
-                    .specialization(Specialization.valueOf(specialization))
+                    .name(form.name())
+                    .specialization(doctorSpecialization)
                     .active(true)
                     .build();
             doctorService.save(doctor);
-            redirect.addFlashAttribute("successMsg", "Doctor \"" + name + "\" added with login account.");
+            redirect.addFlashAttribute("successMsg", "Doctor \"" + form.name() + "\" added with login account.");
         } catch (Exception e) {
             redirect.addFlashAttribute("errorMsg", e.getMessage());
         }

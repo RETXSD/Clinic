@@ -1,12 +1,17 @@
 package org.example.clinic.controller;
 
+import jakarta.validation.Valid;
 import org.example.clinic.entity.*;
 import org.example.clinic.service.*;
 import org.example.clinic.service.DeepSeekChatService;
+import org.example.clinic.controller.form.UserFormErrors;
+import org.example.clinic.controller.form.UserProfileForm;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
+import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
@@ -267,22 +272,21 @@ public class PatientController {
     }
 
     @PostMapping("/profile")
-    public String updateProfile(@AuthenticationPrincipal UserDetails ud,
-                                @RequestParam String name,
-                                @RequestParam String email,
-                                @RequestParam(required = false) String newPassword,
-                                @RequestParam(required = false) String confirmPassword,
+    public String updateProfile(@Valid @ModelAttribute UserProfileForm form,
+                                BindingResult bindingResult,
+                                @AuthenticationPrincipal UserDetails ud,
                                 RedirectAttributes redirect) {
+        if (bindingResult.hasErrors()) {
+            redirect.addFlashAttribute("errorMsg", UserFormErrors.firstMessage(bindingResult));
+            return "redirect:/patient/profile";
+        }
+
         User user = currentUser(ud);
         try {
-            if (newPassword != null && !newPassword.isBlank()
-                    && !newPassword.equals(confirmPassword)) {
-                redirect.addFlashAttribute("errorMsg", "Passwords do not match.");
-                return "redirect:/patient/profile";
-            }
-            userService.updateProfile(user.getId(), name, email,
-                    (newPassword != null && !newPassword.isBlank()) ? newPassword : null);
+            userService.updateProfile(user.getId(), form.name(), form.email(), form.passwordOrNull());
             redirect.addFlashAttribute("successMsg", "Profile updated successfully.");
+        } catch (IllegalArgumentException | DataIntegrityViolationException e) {
+            redirect.addFlashAttribute("errorMsg", "This email cannot be used for this account.");
         } catch (Exception e) {
             redirect.addFlashAttribute("errorMsg", e.getMessage());
         }

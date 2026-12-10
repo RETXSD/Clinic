@@ -1,4 +1,4 @@
-﻿server:
+server:
   port: ${PORT:8081}
 
 spring:
@@ -10,8 +10,8 @@ spring:
 
   datasource:
     url: ${DB_URL:jdbc:mysql://localhost:3307/clinic}
-    username: ${DB_USERNAME:root}
-    password: ${DB_PASSWORD:}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
     driver-class-name: com.mysql.cj.jdbc.Driver
 
   jdbc:
@@ -19,7 +19,7 @@ spring:
       query-timeout: 30
 
   thymeleaf:
-    cache: false
+    cache: true
     prefix: classpath:/templates/
     suffix: .html
 
@@ -37,8 +37,3 @@ midtrans:
   mode: ${MIDTRANS_MODE:sandbox}
   server-key: ${MIDTRANS_SERVER_KEY:}
   public-url: ${CLINIC_PUBLIC_URL:http://localhost:8081}
-
-logging:
-  level:
-    org.springframework.security: DEBUG
-    org.springframework.jdbc: DEBUG

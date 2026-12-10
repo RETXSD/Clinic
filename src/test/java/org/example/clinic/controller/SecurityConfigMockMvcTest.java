@@ -1,0 +1,231 @@
+package org.example.clinic.controller;
+
+import org.example.clinic.config.SecurityConfig;
+import org.example.clinic.entity.Appointment;
+import org.example.clinic.entity.AppointmentStatus;
+import org.example.clinic.entity.Doctor;
+import org.example.clinic.entity.Role;
+import org.example.clinic.entity.Specialization;
+import org.example.clinic.entity.User;
+import org.example.clinic.service.AppointmentBookingService;
+import org.example.clinic.service.AppointmentService;
+import org.example.clinic.service.AppointmentSlotService;
+import org.example.clinic.service.ClinicOfferingService;
+import org.example.clinic.service.ClinicUserDetailsService;
+import org.example.clinic.service.DeepSeekChatService;
+import org.example.clinic.service.DoctorService;
+import org.example.clinic.service.MedicalRecordService;
+import org.example.clinic.service.MedicineService;
+import org.example.clinic.service.NotificationService;
+import org.example.clinic.service.PaymentOrderService;
+import org.example.clinic.service.QueueService;
+import org.example.clinic.service.TransactionService;
+import org.example.clinic.service.UserService;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.stream.Stream;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.forwardedUrl;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrlPattern;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.view;
+import static org.mockito.Mockito.doThrow;
+
+@WebMvcTest(
+        controllers = {
+                AuthController.class,
+                AdminController.class,
+                DoctorController.class,
+                PatientController.class,
+                ReceptionistController.class,
+                PaymentController.class
+        },
+        properties = {"spring.security.user.name=test", "spring.security.user.password=test"}
+)
+@Import({SecurityConfig.class, GlobalExceptionHandler.class})
+class SecurityConfigMockMvcTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @MockBean
+    private ClinicUserDetailsService clinicUserDetailsService;
+    @MockBean
+    private UserService userService;
+    @MockBean
+    private AppointmentService appointmentService;
+    @MockBean
+    private DoctorService doctorService;
+    @MockBean
+    private MedicalRecordService medicalRecordService;
+    @MockBean
+    private NotificationService notificationService;
+    @MockBean
+    private TransactionService transactionService;
+    @MockBean
+    private DeepSeekChatService deepSeekChatService;
+    @MockBean
+    private ClinicOfferingService clinicOfferingService;
+    @MockBean
+    private PaymentOrderService paymentOrderService;
+    @MockBean
+    private AppointmentSlotService appointmentSlotService;
+    @MockBean
+    private AppointmentBookingService appointmentBookingService;
+    @MockBean
+    private MedicineService medicineService;
+    @MockBean
+    private QueueService queueService;
+
+    @BeforeEach
+    void setUpControllerData() {
+        lenient().when(userService.findByEmail(anyString()))
+                .thenAnswer(invocation -> Optional.of(userFor(invocation.getArgument(0))));
+        lenient().when(userService.findAll()).thenReturn(List.of());
+        lenient().when(appointmentService.findAll()).thenReturn(List.of());
+        lenient().when(appointmentService.findByStatus(any())).thenReturn(List.of());
+        lenient().when(appointmentService.findByPatientId(anyInt())).thenReturn(List.of());
+        lenient().when(appointmentService.findByDoctorId(anyInt())).thenReturn(List.of());
+        lenient().when(doctorService.findAll()).thenReturn(List.of());
+        lenient().when(doctorService.findByUserId(anyInt()))
+                .thenReturn(Optional.of(Doctor.builder().id(20).name("Test Doctor")
+                        .specialization(Specialization.GENERAL).active(true).build()));
+        lenient().when(medicineService.findAll()).thenReturn(List.of());
+        lenient().when(medicineService.findLowStock(10)).thenReturn(List.of());
+        lenient().when(notificationService.countUnread(anyInt())).thenReturn(0);
+    }
+
+    @org.junit.jupiter.api.Test
+    void anonymousPatientDashboardRedirectsToLogin() throws Exception {
+        mockMvc.perform(get("/patient/dashboard"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrlPattern("**/login"));
+    }
+
+    @ParameterizedTest(name = "{0} can open its dashboard")
+    @MethodSource("roleDashboards")
+    void eachRoleCanOpenItsOwnDashboard(String username, String role, String path, String viewName) throws Exception {
+        mockMvc.perform(get(path).with(user(username).roles(role)))
+                .andExpect(status().isOk())
+                .andExpect(view().name(viewName));
+    }
+
+    static Stream<Arguments> roleDashboards() {
+        return Stream.of(
+                Arguments.of("admin@example.com", "ADMIN", "/admin/dashboard", "admin/dashboard"),
+                Arguments.of("receptionist@example.com", "RECEPTIONIST", "/receptionist/dashboard", "receptionist/dashboard"),
+                Arguments.of("doctor@example.com", "DOCTOR", "/doctor/dashboard", "doctor/dashboard"),
+                Arguments.of("patient@example.com", "PATIENT", "/patient/dashboard", "patient/dashboard")
+        );
+    }
+
+    @ParameterizedTest(name = "PATIENT is denied {0}")
+    @MethodSource("patientForbiddenPaths")
+    void patientIsDeniedStaffDashboards(String path) throws Exception {
+        mockMvc.perform(get(path).with(user("patient@example.com").roles("PATIENT")))
+                .andExpect(status().isForbidden());
+    }
+
+    static Stream<Arguments> patientForbiddenPaths() {
+        return Stream.of(
+                Arguments.of("/admin/dashboard"),
+                Arguments.of("/doctor/dashboard"),
+                Arguments.of("/receptionist/dashboard")
+        );
+    }
+
+    @ParameterizedTest(name = "DOCTOR is denied {0}")
+    @MethodSource("doctorForbiddenPaths")
+    void doctorIsDeniedAdminAndPatientPaths(String path) throws Exception {
+        mockMvc.perform(get(path).with(user("doctor@example.com").roles("DOCTOR")))
+                .andExpect(status().isForbidden());
+    }
+
+    static Stream<Arguments> doctorForbiddenPaths() {
+        return Stream.of(
+                Arguments.of("/admin/dashboard"),
+                Arguments.of("/admin/users"),
+                Arguments.of("/patient/dashboard"),
+                Arguments.of("/patient/appointments")
+        );
+    }
+
+    @org.junit.jupiter.api.Test
+    void normalFormPostWithoutCsrfIsRejected() throws Exception {
+        mockMvc.perform(post("/admin/users/1/delete")
+                        .with(user("admin@example.com").roles("ADMIN")))
+                .andExpect(status().isForbidden());
+
+        verify(userService, never()).deleteById(1);
+    }
+
+    @org.junit.jupiter.api.Test
+    void midtransNotificationPostIsNotRejectedByCsrf() throws Exception {
+        doThrow(new SecurityException("invalid signature"))
+                .when(paymentOrderService).handleNotification(any(PaymentOrderService.MidtransNotification.class));
+
+        mockMvc.perform(post("/api/midtrans/notifications")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isBadRequest());
+
+        verify(paymentOrderService).handleNotification(any(PaymentOrderService.MidtransNotification.class));
+    }
+
+    @org.junit.jupiter.api.Test
+    void patientCancellingAnotherPatientsAppointmentGetsForbiddenView() throws Exception {
+        when(appointmentService.findById(42))
+                .thenReturn(Optional.of(Appointment.builder().id(42).patientId(2)
+                        .status(AppointmentStatus.PENDING).build()));
+
+        mockMvc.perform(post("/patient/appointments/42/cancel")
+                        .with(user("patient@example.com").roles("PATIENT"))
+                        .with(csrf()))
+                .andExpect(status().isForbidden())
+                .andExpect(view().name("error/403"));
+    }
+
+    @org.junit.jupiter.api.Test
+    void doctorOpeningAnotherDoctorsAppointmentGetsForbiddenView() throws Exception {
+        when(doctorService.findByUserId(3))
+                .thenReturn(Optional.of(Doctor.builder().id(20).specialization(Specialization.GENERAL).build()));
+        when(userService.findByEmail("doctor@example.com"))
+                .thenReturn(Optional.of(User.builder().id(3).email("doctor@example.com").role(Role.DOCTOR).build()));
+        when(appointmentService.findById(77))
+                .thenReturn(Optional.of(Appointment.builder().id(77).doctorId(21).build()));
+
+        mockMvc.perform(get("/doctor/appointments/77/record")
+                        .with(user("doctor@example.com").roles("DOCTOR")))
+                .andExpect(status().isForbidden())
+                .andExpect(view().name("error/403"));
+    }
+
+    private User userFor(String email) {
+        Role role = email.startsWith("admin") ? Role.ADMIN
+                : email.startsWith("receptionist") ? Role.RECEPTIONIST
+                : email.startsWith("doctor") ? Role.DOCTOR : Role.PATIENT;
+        return User.builder().id(role.ordinal() + 1).name("Test User").email(email).role(role).build();
+    }
+}

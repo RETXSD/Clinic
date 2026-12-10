@@ -3,8 +3,8 @@ package org.example.clinic.service;
 import org.example.clinic.dao.AppointmentSlotDao;
 import org.example.clinic.entity.Appointment;
 import org.example.clinic.entity.AppointmentSlot;
-import org.example.clinic.entity.AppointmentStatus;
 import org.example.clinic.entity.AppointmentType;
+import org.example.clinic.entity.DayOfWeek;
 import org.example.clinic.entity.Doctor;
 import org.example.clinic.entity.PaymentOrder;
 import org.springframework.stereotype.Service;
@@ -14,6 +14,8 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 @Service
 public class AppointmentBookingService {
@@ -53,25 +55,37 @@ public class AppointmentBookingService {
         appointment.setDate(slot.getSlotDate());
         appointment.setTime(slot.getStartTime());
         if (appointment.getType() == AppointmentType.SPECIALIST) {
-            appointment.setDoctorId(assignDoctor(appointment.getSpecialization(), appointment.getDate()));
+            appointment.setDoctorId(assignDoctor(appointment.getSpecialization(), slot));
         }
         appointmentService.bookAwaitingPayment(appointment);
         return paymentOrderService.createAppointmentOrder(appointment.getId());
     }
 
-    private Integer assignDoctor(org.example.clinic.entity.Specialization specialization, LocalDate date) {
-        List<Doctor> eligibleDoctors = doctorService.findAllActive().stream()
+    private Integer assignDoctor(org.example.clinic.entity.Specialization specialization, AppointmentSlot slot) {
+        List<Doctor> specialistDoctors = doctorService.findAllActive().stream()
                 .filter(doctor -> doctor.getSpecialization() == specialization)
                 .toList();
-        if (eligibleDoctors.isEmpty()) {
+        if (specialistDoctors.isEmpty()) {
             throw new IllegalStateException("No active doctor is available for this specialization.");
         }
 
+        List<Integer> candidateDoctorIds = specialistDoctors.stream().map(Doctor::getId).toList();
+        DayOfWeek slotDay = DayOfWeek.valueOf(slot.getSlotDate().getDayOfWeek().name());
+        Set<Integer> scheduledDoctorIds = doctorService.findDoctorIdsWithScheduleCoveringSlot(
+                candidateDoctorIds, slotDay, slot.getStartTime(), slot.getEndTime());
+        List<Doctor> eligibleDoctors = specialistDoctors.stream()
+                .filter(doctor -> scheduledDoctorIds.contains(doctor.getId()))
+                .toList();
+        if (eligibleDoctors.isEmpty()) {
+            throw new IllegalStateException("No doctor is scheduled at this time. Please choose another slot.");
+        }
+
+        Map<Integer, Long> activeAppointmentCounts = appointmentService.countActiveByDoctorForDate(
+                slot.getSlotDate(), eligibleDoctors.stream().map(Doctor::getId).toList());
         return eligibleDoctors.stream()
-                .min(Comparator.comparingLong(doctor -> appointmentService.findByDoctorId(doctor.getId()).stream()
-                        .filter(appointment -> date.equals(appointment.getDate()))
-                        .filter(appointment -> appointment.getStatus() != AppointmentStatus.CANCELLED)
-                        .count()))
+                .min(Comparator.comparingLong((Doctor doctor) ->
+                                activeAppointmentCounts.getOrDefault(doctor.getId(), 0L))
+                        .thenComparing(Doctor::getId))
                 .orElseThrow()
                 .getId();
     }

@@ -48,6 +48,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.flash;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.forwardedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrlPattern;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -223,6 +224,84 @@ class SecurityConfigMockMvcTest {
                         .with(user("doctor@example.com").roles("DOCTOR")))
                 .andExpect(status().isForbidden())
                 .andExpect(view().name("error/403"));
+    }
+
+    @org.junit.jupiter.api.Test
+    void unknownAppointmentOnDoctorRecordPageGetsNotFoundView() throws Exception {
+        when(appointmentService.findById(404)).thenReturn(Optional.empty());
+
+        mockMvc.perform(get("/doctor/appointments/404/record")
+                        .with(user("doctor@example.com").roles("DOCTOR")))
+                .andExpect(status().isNotFound())
+                .andExpect(view().name("error/404"));
+    }
+
+    @org.junit.jupiter.api.Test
+    void savingRecordForUnknownAppointmentGetsNotFoundView() throws Exception {
+        when(appointmentService.findById(404)).thenReturn(Optional.empty());
+
+        mockMvc.perform(post("/doctor/appointments/404/record")
+                        .with(user("doctor@example.com").roles("DOCTOR"))
+                        .with(csrf())
+                        .param("complaint", "Headache")
+                        .param("diagnosis", "Rest"))
+                .andExpect(status().isNotFound())
+                .andExpect(view().name("error/404"));
+    }
+
+    @org.junit.jupiter.api.Test
+    void cancellingUnknownPatientAppointmentGetsNotFoundView() throws Exception {
+        when(appointmentService.findById(404)).thenReturn(Optional.empty());
+
+        mockMvc.perform(post("/patient/appointments/404/cancel")
+                        .with(user("patient@example.com").roles("PATIENT"))
+                        .with(csrf()))
+                .andExpect(status().isNotFound())
+                .andExpect(view().name("error/404"));
+    }
+
+    @org.junit.jupiter.api.Test
+    void receptionistCancellingUnknownAppointmentGetsNotFoundView() throws Exception {
+        when(appointmentService.findById(404)).thenReturn(Optional.empty());
+
+        mockMvc.perform(post("/receptionist/appointments/404/cancel")
+                        .with(user("receptionist@example.com").roles("RECEPTIONIST"))
+                        .with(csrf()))
+                .andExpect(status().isNotFound())
+                .andExpect(view().name("error/404"));
+    }
+
+    @org.junit.jupiter.api.Test
+    void unexpectedUserCreationFailureShowsGenericMessage() throws Exception {
+        doThrow(new IllegalStateException("private database detail"))
+                .when(userService).register("New User", "new@example.com", "password123", "PATIENT");
+
+        mockMvc.perform(post("/admin/users/create")
+                        .with(user("admin@example.com").roles("ADMIN"))
+                        .with(csrf())
+                        .param("name", "New User")
+                        .param("email", "new@example.com")
+                        .param("password", "password123")
+                        .param("role", "PATIENT"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(flash().attribute("errorMsg", "Something went wrong. Please try again."));
+    }
+
+    @org.junit.jupiter.api.Test
+    void unexpectedDoctorCreationFailureShowsGenericMessage() throws Exception {
+        doThrow(new IllegalStateException("private doctor database detail"))
+                .when(doctorAccountService).createDoctorAccount(
+                        "New Doctor", "doctor.new@example.com", "password123", Specialization.GENERAL);
+
+        mockMvc.perform(post("/admin/doctors/create")
+                        .with(user("admin@example.com").roles("ADMIN"))
+                        .with(csrf())
+                        .param("name", "New Doctor")
+                        .param("email", "doctor.new@example.com")
+                        .param("password", "password123")
+                        .param("specialization", "GENERAL"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(flash().attribute("errorMsg", "Something went wrong. Please try again."));
     }
 
     private User userFor(String email) {

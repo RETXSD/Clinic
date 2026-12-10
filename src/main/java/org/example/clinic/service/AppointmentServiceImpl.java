@@ -9,7 +9,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -110,6 +112,11 @@ public class AppointmentServiceImpl implements AppointmentService {
     @Override
     public List<Appointment> findByDateAndDoctorId(LocalDate date, Integer doctorId) {
         return appointmentDao.findByDateAndDoctorId(date, doctorId);
+    }
+
+    @Override
+    public Map<Integer, Long> countActiveByDoctorForDate(LocalDate date, Collection<Integer> doctorIds) {
+        return appointmentDao.countActiveByDoctorForDate(date, doctorIds);
     }
 
     @Override

@@ -2,6 +2,7 @@ package org.example.clinic.service;
 
 import org.example.clinic.dao.DoctorDao;
 import org.example.clinic.dao.DoctorScheduleDao;
+import org.example.clinic.entity.DayOfWeek;
 import org.example.clinic.entity.Doctor;
 import org.example.clinic.entity.DoctorSchedule;
 import org.example.clinic.entity.Specialization;
@@ -9,8 +10,11 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.LocalTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 @Service
 public class DoctorServiceImpl implements DoctorService {
@@ -104,6 +108,13 @@ public class DoctorServiceImpl implements DoctorService {
     public List<DoctorSchedule> findSchedulesByDoctorId(Integer doctorId) {
         requireDoctor(doctorId);
         return scheduleDao.findByDoctorId(doctorId);
+    }
+
+    @Override
+    public Set<Integer> findDoctorIdsWithScheduleCoveringSlot(Collection<Integer> doctorIds,
+                                                             DayOfWeek day, LocalTime slotStart,
+                                                             LocalTime slotEnd) {
+        return scheduleDao.findDoctorIdsWithScheduleCoveringSlot(doctorIds, day, slotStart, slotEnd);
     }
 
     private void requireDoctor(Integer doctorId) {

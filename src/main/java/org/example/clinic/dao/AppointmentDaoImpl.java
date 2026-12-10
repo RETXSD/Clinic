@@ -5,6 +5,7 @@ import org.example.clinic.entity.AppointmentStatus;
 import org.example.clinic.entity.AppointmentType;
 import org.example.clinic.entity.Specialization;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.ResultSetExtractor;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.jdbc.support.KeyHolder;
@@ -17,7 +18,12 @@ import java.sql.Statement;
 import java.sql.Time;
 import java.sql.Types;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 @Repository
@@ -200,6 +206,23 @@ public class AppointmentDaoImpl implements AppointmentDao {
             ORDER BY a.time ASC
             """;
         return jdbc.query(sql, rowMapper, Date.valueOf(date), doctorId);
+    }
+
+    @Override
+    public Map<Integer, Long> countActiveByDoctorForDate(LocalDate date, Collection<Integer> doctorIds) {
+        if (doctorIds == null || doctorIds.isEmpty()) return Map.of();
+
+        String placeholders = String.join(",", Collections.nCopies(doctorIds.size(), "?"));
+        String sql = "SELECT doctor_id, COUNT(*) AS appointment_count FROM appointments "
+                + "WHERE doctor_id IN (" + placeholders + ") AND date=? AND status <> 'CANCELLED' "
+                + "GROUP BY doctor_id";
+        List<Object> parameters = new ArrayList<>(doctorIds);
+        parameters.add(Date.valueOf(date));
+        return jdbc.query(sql, (ResultSetExtractor<Map<Integer, Long>>) rs -> {
+            Map<Integer, Long> counts = new HashMap<>();
+            while (rs.next()) counts.put(rs.getInt("doctor_id"), rs.getLong("appointment_count"));
+            return counts;
+        }, parameters.toArray());
     }
 
     @Override

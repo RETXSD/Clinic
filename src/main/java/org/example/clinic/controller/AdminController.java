@@ -112,7 +112,8 @@ public class AdminController {
         } catch (IllegalArgumentException | DataIntegrityViolationException e) {
             redirect.addFlashAttribute("errorMsg", UserFormErrors.REGISTRATION_EMAIL_UNAVAILABLE);
         } catch (Exception e) {
-            redirect.addFlashAttribute("errorMsg", e.getMessage());
+            log.error("Failed to create user", e);
+            redirect.addFlashAttribute("errorMsg", "Something went wrong. Please try again.");
         }
         return "redirect:/admin/users";
     }
@@ -247,7 +248,8 @@ public class AdminController {
         } catch (DuplicateDoctorAccountException e) {
             redirect.addFlashAttribute("errorMsg", UserFormErrors.REGISTRATION_EMAIL_UNAVAILABLE);
         } catch (Exception e) {
-            redirect.addFlashAttribute("errorMsg", e.getMessage());
+            log.error("Failed to create doctor account", e);
+            redirect.addFlashAttribute("errorMsg", "Something went wrong. Please try again.");
         }
         return "redirect:/admin/doctors";
     }

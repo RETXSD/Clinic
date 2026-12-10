@@ -6,12 +6,14 @@ import org.example.clinic.service.*;
 import org.example.clinic.controller.form.UserFormErrors;
 import org.example.clinic.controller.form.UserProfileForm;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.time.LocalDate;
@@ -105,7 +107,8 @@ public class DoctorController {
                              @PathVariable Integer appointmentId, Model model) {
         User user = currentUser(ud);
         Doctor doctor = doctorService.findByUserId(user.getId()).orElseThrow();
-        Appointment appointment = appointmentService.findById(appointmentId).orElseThrow();
+        Appointment appointment = appointmentService.findById(appointmentId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         if (!doctor.getId().equals(appointment.getDoctorId())) throw new SecurityException("This appointment is not assigned to this doctor.");
         var existing = medicalRecordService.findByAppointmentId(appointmentId).orElse(null);
         if (existing != null) {
@@ -133,8 +136,9 @@ public class DoctorController {
                              RedirectAttributes redirect) {
         User user = currentUser(ud);
         Doctor doctor = doctorService.findByUserId(user.getId()).orElseThrow();
+        Appointment appointment = appointmentService.findById(appointmentId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         try {
-            Appointment appointment = appointmentService.findById(appointmentId).orElseThrow();
             if (!doctor.getId().equals(appointment.getDoctorId())) throw new SecurityException("This appointment is not assigned to this doctor.");
             if (appointment.getStatus() != AppointmentStatus.CONFIRMED) throw new IllegalStateException("The appointment has not been paid or has already been completed.");
             if (medicalRecordService.findByAppointmentId(appointmentId).isPresent()) throw new IllegalStateException("A medical record already exists for this appointment.");

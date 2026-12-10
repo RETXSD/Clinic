@@ -5,6 +5,7 @@ import org.example.clinic.entity.Appointment;
 import org.example.clinic.entity.AppointmentSlot;
 import org.example.clinic.entity.AppointmentStatus;
 import org.example.clinic.entity.AppointmentType;
+import org.example.clinic.entity.DayOfWeek;
 import org.example.clinic.entity.Doctor;
 import org.example.clinic.entity.PaymentOrder;
 import org.example.clinic.entity.Specialization;
@@ -17,12 +18,18 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -127,6 +134,8 @@ class AppointmentBookingServiceTest {
         assertThat(appointment.getSlotId()).isEqualTo(SLOT_ID);
         assertThat(appointment.getDate()).isEqualTo(FUTURE_DATE);
         assertThat(appointment.getTime()).isEqualTo(START_TIME);
+        assertThat(appointment.getDoctorId()).isNull();
+        verify(doctorService, never()).findAllActive();
         InOrder order = inOrder(appointmentService, paymentOrderService);
         order.verify(appointmentService).bookAwaitingPayment(appointment);
         order.verify(paymentOrderService).createAppointmentOrder(42);
@@ -134,31 +143,128 @@ class AppointmentBookingServiceTest {
 
     @Test
     void assignsSpecialistDoctorWithFewestNonCancelledAppointmentsThatDay() {
-        LocalDate otherDate = FUTURE_DATE.plusDays(1);
         Doctor busierDoctor = doctor(10, Specialization.CARDIOLOGY);
         Doctor lessBusyDoctor = doctor(11, Specialization.CARDIOLOGY);
         Doctor differentSpecialty = doctor(12, Specialization.GENERAL);
-        Appointment appointment = Appointment.builder().id(42).type(AppointmentType.SPECIALIST)
-                .specialization(Specialization.CARDIOLOGY).build();
+        Appointment appointment = specialistAppointment(Specialization.CARDIOLOGY);
         AppointmentSlot slot = slot(FUTURE_DATE, true, 4);
-        slot.setId(SLOT_ID);
-        when(slotDao.lockById(SLOT_ID)).thenReturn(Optional.of(slot));
-        when(slotDao.countNonCancelledAppointments(SLOT_ID)).thenReturn(0);
-        when(doctorService.findAllActive()).thenReturn(List.of(busierDoctor, lessBusyDoctor, differentSpecialty));
-        when(appointmentService.findByDoctorId(10)).thenReturn(List.of(
-                appointmentOn(FUTURE_DATE, AppointmentStatus.CONFIRMED),
-                appointmentOn(FUTURE_DATE, AppointmentStatus.DONE),
-                appointmentOn(FUTURE_DATE, AppointmentStatus.CANCELLED)));
-        when(appointmentService.findByDoctorId(11)).thenReturn(List.of(
-                appointmentOn(FUTURE_DATE, AppointmentStatus.CONFIRMED),
-                appointmentOn(otherDate, AppointmentStatus.DONE)));
-        when(appointmentService.bookAwaitingPayment(appointment)).thenReturn(appointment);
-        when(paymentOrderService.createAppointmentOrder(42)).thenReturn(PaymentOrder.builder().id(99).build());
+        stubSpecialistBooking(appointment, slot,
+                List.of(busierDoctor, lessBusyDoctor, differentSpecialty), Set.of(10, 11),
+                Map.of(10, 2L, 11, 1L));
 
         bookingService.book(appointment, SLOT_ID, FUTURE_DATE);
 
         assertThat(appointment.getDoctorId()).isEqualTo(11);
-        verify(appointmentService, never()).findByDoctorId(12);
+        verify(doctorService).findDoctorIdsWithScheduleCoveringSlot(
+                List.of(10, 11), customDay(FUTURE_DATE), START_TIME, START_TIME.plusMinutes(30));
+        verify(appointmentService).countActiveByDoctorForDate(FUTURE_DATE, List.of(10, 11));
+        verify(appointmentService, never()).findByDoctorId(anyInt());
+    }
+
+    @Test
+    void breaksLoadTiesByLowestDoctorId() {
+        Doctor higherId = doctor(11, Specialization.CARDIOLOGY);
+        Doctor lowerId = doctor(10, Specialization.CARDIOLOGY);
+        Appointment appointment = specialistAppointment(Specialization.CARDIOLOGY);
+        AppointmentSlot slot = slot(FUTURE_DATE, true, 4);
+        stubSpecialistBooking(appointment, slot, List.of(higherId, lowerId), Set.of(10, 11), Map.of());
+
+        bookingService.book(appointment, SLOT_ID, FUTURE_DATE);
+
+        assertThat(appointment.getDoctorId()).isEqualTo(10);
+    }
+
+    @Test
+    void doctorMissingFromLoadQueryCountsAsZero() {
+        Doctor busierDoctor = doctor(10, Specialization.CARDIOLOGY);
+        Doctor noCountRow = doctor(11, Specialization.CARDIOLOGY);
+        Appointment appointment = specialistAppointment(Specialization.CARDIOLOGY);
+        AppointmentSlot slot = slot(FUTURE_DATE, true, 4);
+        stubSpecialistBooking(appointment, slot, List.of(busierDoctor, noCountRow), Set.of(10, 11), Map.of(10, 1L));
+
+        bookingService.book(appointment, SLOT_ID, FUTURE_DATE);
+
+        assertThat(appointment.getDoctorId()).isEqualTo(11);
+    }
+
+    @Test
+    void scheduledDoctorIsEligibleWhenTheScheduleExactlyMatchesTheSlotWindow() {
+        Doctor doctor = doctor(10, Specialization.CARDIOLOGY);
+        Appointment appointment = specialistAppointment(Specialization.CARDIOLOGY);
+        LocalTime slotStart = LocalTime.of(8, 0);
+        LocalTime slotEnd = LocalTime.of(8, 30);
+        AppointmentSlot slot = slot(FUTURE_DATE, slotStart, slotEnd, true, 4);
+        stubSpecialistBooking(appointment, slot, List.of(doctor), Set.of(10), Map.of());
+
+        bookingService.book(appointment, SLOT_ID, FUTURE_DATE);
+
+        assertThat(appointment.getDoctorId()).isEqualTo(10);
+        verify(doctorService).findDoctorIdsWithScheduleCoveringSlot(
+                List.of(10), customDay(FUTURE_DATE), slotStart, slotEnd);
+    }
+
+    @Test
+    void doctorWhoseScheduleCoversOnlyPartOfTheSlotIsIneligible() {
+        Doctor partialScheduleDoctor = doctor(10, Specialization.CARDIOLOGY);
+        Appointment appointment = specialistAppointment(Specialization.CARDIOLOGY);
+        LocalTime slotStart = LocalTime.of(8, 0);
+        LocalTime slotEnd = LocalTime.of(8, 30);
+        AppointmentSlot slot = slot(FUTURE_DATE, slotStart, slotEnd, true, 4);
+        stubSpecialistBooking(appointment, slot, List.of(partialScheduleDoctor), Set.of(), Map.of());
+
+        assertThatThrownBy(() -> bookingService.book(appointment, SLOT_ID, FUTURE_DATE))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("No doctor is scheduled at this time. Please choose another slot.");
+
+        verify(appointmentService, never()).countActiveByDoctorForDate(eq(FUTURE_DATE), anyCollection());
+        verify(appointmentService, never()).bookAwaitingPayment(org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
+    void slotInsideSecondScheduleRowAfterLunchGapCanUseDoctor() {
+        Doctor doctor = doctor(10, Specialization.CARDIOLOGY);
+        Appointment appointment = specialistAppointment(Specialization.CARDIOLOGY);
+        LocalTime slotStart = LocalTime.of(13, 0);
+        LocalTime slotEnd = LocalTime.of(13, 30);
+        AppointmentSlot slot = slot(FUTURE_DATE, slotStart, slotEnd, true, 4);
+        stubSpecialistBooking(appointment, slot, List.of(doctor), Set.of(10), Map.of());
+
+        bookingService.book(appointment, SLOT_ID, FUTURE_DATE);
+
+        assertThat(appointment.getDoctorId()).isEqualTo(10);
+        verify(doctorService).findDoctorIdsWithScheduleCoveringSlot(
+                List.of(10), customDay(FUTURE_DATE), slotStart, slotEnd);
+    }
+
+    @Test
+    void returnsSpecificErrorWhenActiveSpecialistsHaveNoScheduleForWeekday() {
+        Doctor doctor = doctor(10, Specialization.CARDIOLOGY);
+        Appointment appointment = specialistAppointment(Specialization.CARDIOLOGY);
+        AppointmentSlot slot = slot(FUTURE_DATE, true, 4);
+        stubSpecialistBooking(appointment, slot, List.of(doctor), Set.of(), Map.of());
+
+        assertThatThrownBy(() -> bookingService.book(appointment, SLOT_ID, FUTURE_DATE))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("No doctor is scheduled at this time. Please choose another slot.");
+        verify(doctorService).findDoctorIdsWithScheduleCoveringSlot(
+                List.of(10), customDay(FUTURE_DATE), START_TIME, START_TIME.plusMinutes(30));
+    }
+
+    @Test
+    void ignoresActiveDoctorsOfAnotherSpecialization() {
+        Appointment appointment = specialistAppointment(Specialization.CARDIOLOGY);
+        AppointmentSlot slot = slot(FUTURE_DATE, true, 4);
+        when(slotDao.lockById(SLOT_ID)).thenReturn(Optional.of(slot));
+        when(slotDao.countNonCancelledAppointments(SLOT_ID)).thenReturn(0);
+        when(doctorService.findAllActive()).thenReturn(List.of(doctor(12, Specialization.GENERAL)));
+
+        assertThatThrownBy(() -> bookingService.book(appointment, SLOT_ID, FUTURE_DATE))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("No active doctor is available for this specialization.");
+
+        verify(doctorService, never()).findDoctorIdsWithScheduleCoveringSlot(
+                anyCollection(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any());
     }
 
     @Test
@@ -173,22 +279,53 @@ class AppointmentBookingServiceTest {
 
         assertThatThrownBy(() -> bookingService.book(appointment, SLOT_ID, FUTURE_DATE))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("No active doctor");
+                .hasMessage("No active doctor is available for this specialization.");
 
         verify(appointmentService, never()).bookAwaitingPayment(org.mockito.ArgumentMatchers.any());
         verify(paymentOrderService, never()).createAppointmentOrder(org.mockito.ArgumentMatchers.any());
     }
 
     private AppointmentSlot slot(LocalDate date, boolean active, int quota) {
-        return AppointmentSlot.builder().id(SLOT_ID).slotDate(date).startTime(START_TIME)
-                .endTime(START_TIME.plusMinutes(30)).quota(quota).active(active).build();
+        return slot(date, START_TIME, START_TIME.plusMinutes(30), active, quota);
+    }
+
+    private AppointmentSlot slot(LocalDate date, LocalTime start, LocalTime end, boolean active, int quota) {
+        return AppointmentSlot.builder().id(SLOT_ID).slotDate(date).startTime(start)
+                .endTime(end).quota(quota).active(active).build();
     }
 
     private Doctor doctor(int id, Specialization specialization) {
         return Doctor.builder().id(id).specialization(specialization).active(true).build();
     }
 
-    private Appointment appointmentOn(LocalDate date, AppointmentStatus status) {
-        return Appointment.builder().date(date).status(status).build();
+    private Appointment specialistAppointment(Specialization specialization) {
+        return Appointment.builder().id(42).type(AppointmentType.SPECIALIST)
+                .specialization(specialization).build();
+    }
+
+    private DayOfWeek customDay(LocalDate date) {
+        return DayOfWeek.valueOf(date.getDayOfWeek().name());
+    }
+
+    private void stubSpecialistBooking(Appointment appointment, AppointmentSlot slot,
+                                       List<Doctor> activeDoctors, Set<Integer> scheduledDoctorIds,
+                                       Map<Integer, Long> appointmentCounts) {
+        slot.setId(SLOT_ID);
+        when(slotDao.lockById(SLOT_ID)).thenReturn(Optional.of(slot));
+        when(slotDao.countNonCancelledAppointments(SLOT_ID)).thenReturn(0);
+        when(doctorService.findAllActive()).thenReturn(activeDoctors);
+        List<Integer> candidateDoctorIds = activeDoctors.stream()
+                .filter(doctor -> doctor.getSpecialization() == appointment.getSpecialization())
+                .map(Doctor::getId)
+                .toList();
+        when(doctorService.findDoctorIdsWithScheduleCoveringSlot(candidateDoctorIds,
+                customDay(slot.getSlotDate()), slot.getStartTime(), slot.getEndTime()))
+                .thenReturn(scheduledDoctorIds);
+        List<Integer> eligibleDoctorIds = candidateDoctorIds.stream()
+                .filter(scheduledDoctorIds::contains).toList();
+        if (!eligibleDoctorIds.isEmpty()) {
+            when(appointmentService.countActiveByDoctorForDate(slot.getSlotDate(), eligibleDoctorIds))
+                    .thenReturn(appointmentCounts);
+        }
     }
 }

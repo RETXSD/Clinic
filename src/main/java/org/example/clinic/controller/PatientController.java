@@ -9,12 +9,14 @@ import org.example.clinic.service.DeepSeekChatService;
 import org.example.clinic.controller.form.UserFormErrors;
 import org.example.clinic.controller.form.UserProfileForm;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.time.LocalDate;
@@ -178,7 +180,8 @@ public class PatientController {
     @PostMapping("/appointments/{id}/cancel")
     public String cancelAppointment(@AuthenticationPrincipal UserDetails ud, @PathVariable Integer id, RedirectAttributes redirect) {
         User user = currentUser(ud);
-        Appointment appointment = appointmentService.findById(id).orElseThrow();
+        Appointment appointment = appointmentService.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         if (!appointment.getPatientId().equals(user.getId())) throw new SecurityException("This appointment does not belong to your account.");
         if (appointment.getStatus() != AppointmentStatus.PENDING) {
             redirect.addFlashAttribute("errorMsg", "Only legacy pending appointments can be cancelled online. Contact the clinic for help with appointments awaiting payment or already paid.");

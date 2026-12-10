@@ -17,8 +17,7 @@ import java.util.UUID;
 
 @Service
 public class PaymentOrderService {
-    // Midtrans response code examples: 201/202 at https://docs.midtrans.com/reference/js-callback;
-    // 407 (expired) at https://docs.midtrans.com/reference/code-4xx.
+    // Midtrans transaction status codes: https://docs.midtrans.com/reference/code-statuses.
     private static final Set<String> ACCEPTED_VERIFIED_STATUS_CODES = Set.of("200", "201", "202", "407");
 
     private final PaymentOrderDao orderDao;

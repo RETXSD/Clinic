@@ -11,8 +11,15 @@ import org.springframework.stereotype.Repository;
 import javax.sql.DataSource;
 import java.sql.PreparedStatement;
 import java.sql.Statement;
+import java.sql.Time;
+import java.time.LocalTime;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 @Repository
 public class DoctorScheduleDaoImpl implements DoctorScheduleDao {
@@ -77,5 +84,20 @@ public class DoctorScheduleDaoImpl implements DoctorScheduleDao {
     public List<DoctorSchedule> findByDoctorIdAndDay(Integer doctorId, DayOfWeek day) {
         return jdbc.query("SELECT * FROM doctor_schedules WHERE doctor_id=? AND day_of_week=?",
                 rowMapper, doctorId, day.name());
+    }
+
+    @Override
+    public Set<Integer> findDoctorIdsWithScheduleCoveringSlot(Collection<Integer> doctorIds, DayOfWeek day,
+                                                              LocalTime slotStart, LocalTime slotEnd) {
+        if (doctorIds == null || doctorIds.isEmpty()) return Set.of();
+
+        String placeholders = String.join(",", Collections.nCopies(doctorIds.size(), "?"));
+        String sql = "SELECT DISTINCT doctor_id FROM doctor_schedules WHERE doctor_id IN (" + placeholders + ") "
+                + "AND day_of_week=? AND start_time<=? AND end_time>=?";
+        List<Object> parameters = new ArrayList<>(doctorIds);
+        parameters.add(day.name());
+        parameters.add(Time.valueOf(slotStart));
+        parameters.add(Time.valueOf(slotEnd));
+        return new LinkedHashSet<>(jdbc.query(sql, (rs, rowNum) -> rs.getInt("doctor_id"), parameters.toArray()));
     }
 }

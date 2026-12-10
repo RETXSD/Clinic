@@ -156,7 +156,8 @@ public class ReceptionistController {
 
     @PostMapping("/appointments/{id}/cancel")
     public String cancel(@PathVariable Integer id, RedirectAttributes redirect) {
-        Appointment appointment = appointmentService.findById(id).orElseThrow();
+        Appointment appointment = appointmentService.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         if (appointment.getStatus() != AppointmentStatus.PENDING) {
             redirect.addFlashAttribute("errorMsg", "Only legacy pending requests can be cancelled from this page.");
             return "redirect:/receptionist/appointments";

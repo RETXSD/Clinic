@@ -4,7 +4,9 @@ import org.example.clinic.entity.Appointment;
 import org.example.clinic.entity.AppointmentStatus;
 
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 
 /**
  * AppointmentDao — DAO Pattern interface.
@@ -14,6 +16,7 @@ public interface AppointmentDao extends GenericDao<Appointment, Integer> {
     List<Appointment> findByDoctorId(Integer doctorId);
     List<Appointment> findByStatus(AppointmentStatus status);
     List<Appointment> findByDateAndDoctorId(LocalDate date, Integer doctorId);
+    Map<Integer, Long> countActiveByDoctorForDate(LocalDate date, Collection<Integer> doctorIds);
     List<Appointment> findAll();
     void updateStatus(Integer id, AppointmentStatus status);
 }

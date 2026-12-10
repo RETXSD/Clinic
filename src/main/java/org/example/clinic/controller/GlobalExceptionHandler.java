@@ -1,8 +1,10 @@
 package org.example.clinic.controller;
 
-import org.springframework.http.HttpStatus;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
+import org.springframework.web.ErrorResponse;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.servlet.ModelAndView;
@@ -30,11 +32,22 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     public ModelAndView handleException(Exception exception) {
-        log.error("Unhandled exception while handling a web request", exception);
-        return errorPage("error/500", HttpStatus.INTERNAL_SERVER_ERROR);
+        HttpStatusCode status = exception instanceof ErrorResponse errorResponse
+                ? errorResponse.getStatusCode()
+                : HttpStatus.INTERNAL_SERVER_ERROR;
+        if (status.is5xxServerError()) {
+            log.error("Unhandled exception while handling a web request", exception);
+        }
+
+        String viewName = switch (status.value()) {
+            case 404 -> "error/404";
+            case 403 -> "error/403";
+            default -> status.is4xxClientError() ? "error/400" : "error/500";
+        };
+        return errorPage(viewName, status);
     }
 
-    private ModelAndView errorPage(String viewName, HttpStatus status) {
+    private ModelAndView errorPage(String viewName, HttpStatusCode status) {
         ModelAndView modelAndView = new ModelAndView(viewName);
         modelAndView.setStatus(status);
         return modelAndView;

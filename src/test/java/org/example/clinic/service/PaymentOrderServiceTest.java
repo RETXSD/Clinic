@@ -17,6 +17,8 @@ import org.example.clinic.entity.PaymentAttemptStatus;
 import org.example.clinic.entity.PaymentOrder;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -25,6 +27,7 @@ import java.math.BigDecimal;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -114,17 +117,79 @@ class PaymentOrderServiceTest {
         verify(midtrans, never()).getTransactionStatus(GATEWAY_ORDER_ID);
     }
 
-    @Test
-    void rejectsVerifiedStatusCodeMismatch() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"500", "404", ""})
+    void rejectsVerifiedStatusCodeMismatch(String statusCode) throws Exception {
         stubValidNotification("75000.00", "valid");
         when(midtrans.getTransactionStatus(GATEWAY_ORDER_ID))
-                .thenReturn(statusResponse(GATEWAY_ORDER_ID, "500", "75000.00", "settlement"));
+                .thenReturn(statusResponse(GATEWAY_ORDER_ID, statusCode, "75000.00", "settlement"));
 
         assertThatThrownBy(() -> paymentOrderService.handleNotification(notification("75000.00", "valid")))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("status does not match");
 
         verify(orderDao, never()).lockById(1);
+    }
+
+    @Test
+    void pendingStatusCodeKeepsAttemptPending() throws Exception {
+        stubValidNotification("75000.00", "valid");
+        when(midtrans.getTransactionStatus(GATEWAY_ORDER_ID)).thenReturn(statusResponse(
+                GATEWAY_ORDER_ID, "201", "75000.00", "pending"));
+        when(orderDao.lockById(1)).thenReturn(Optional.of(order(CommerceOrderStatus.UNPAID)));
+
+        paymentOrderService.handleNotification(notification("75000.00", "valid"));
+
+        verify(orderDao).updateAttemptStatus(8, PaymentAttemptStatus.PENDING,
+                "tx-123", "credit_card", AMOUNT, false);
+        verify(orderDao, never()).updateOrderStatus(1, CommerceOrderStatus.CANCELLED.name(), false);
+    }
+
+    @Test
+    void expiredStatusMarksAttemptExpiredAndHandlesTerminalAppointment() throws Exception {
+        stubValidNotification("75000.00", "valid");
+        when(midtrans.getTransactionStatus(GATEWAY_ORDER_ID)).thenReturn(statusResponse(
+                GATEWAY_ORDER_ID, "407", "75000.00", "expire"));
+        when(orderDao.lockById(1)).thenReturn(Optional.of(order(CommerceOrderStatus.UNPAID)));
+        when(orderDao.findLatestAttempt(1)).thenReturn(Optional.of(attempt(PaymentAttemptStatus.CREATED)));
+        when(appointmentService.findById(42)).thenReturn(Optional.of(Appointment.builder()
+                .id(42).status(AppointmentStatus.APPROVED_AWAITING_PAYMENT).build()));
+
+        paymentOrderService.handleNotification(notification("75000.00", "valid"));
+
+        verify(orderDao).updateAttemptStatus(8, PaymentAttemptStatus.EXPIRED,
+                "tx-123", "credit_card", AMOUNT, false);
+        verify(orderDao).updateOrderStatus(1, CommerceOrderStatus.CANCELLED.name(), false);
+        verify(appointmentService).cancel(42);
+    }
+
+    @Test
+    void deniedStatusMarksAttemptFailed() throws Exception {
+        stubValidNotification("75000.00", "valid");
+        when(midtrans.getTransactionStatus(GATEWAY_ORDER_ID)).thenReturn(statusResponse(
+                GATEWAY_ORDER_ID, "202", "75000.00", "deny"));
+        when(orderDao.lockById(1)).thenReturn(Optional.of(order(CommerceOrderStatus.UNPAID)));
+        when(orderDao.findLatestAttempt(1)).thenReturn(Optional.of(attempt(PaymentAttemptStatus.CREATED)));
+
+        paymentOrderService.handleNotification(notification("75000.00", "valid"));
+
+        verify(orderDao).updateAttemptStatus(8, PaymentAttemptStatus.FAILED,
+                "tx-123", "credit_card", AMOUNT, false);
+        verify(orderDao).updateOrderStatus(1, CommerceOrderStatus.CANCELLED.name(), false);
+    }
+
+    @Test
+    void refreshStatusAcceptsExpiredTransactionStatusCode() throws Exception {
+        when(orderDao.lockById(1)).thenReturn(Optional.of(order(CommerceOrderStatus.UNPAID)));
+        when(orderDao.findLatestAttempt(1)).thenReturn(Optional.of(attempt(PaymentAttemptStatus.PENDING)));
+        when(midtrans.getTransactionStatus(GATEWAY_ORDER_ID)).thenReturn(statusResponse(
+                GATEWAY_ORDER_ID, "407", "75000.00", "expire"));
+
+        assertThatCode(() -> paymentOrderService.refreshStatus(1, 2)).doesNotThrowAnyException();
+
+        verify(orderDao).updateAttemptStatus(8, PaymentAttemptStatus.EXPIRED,
+                "tx-123", "credit_card", AMOUNT, false);
+        verify(orderDao).updateOrderStatus(1, CommerceOrderStatus.CANCELLED.name(), false);
     }
 
     @Test

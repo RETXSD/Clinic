@@ -14,6 +14,7 @@ import org.example.clinic.service.ClinicOfferingService;
 import org.example.clinic.service.ClinicUserDetailsService;
 import org.example.clinic.service.DeepSeekChatService;
 import org.example.clinic.service.DoctorService;
+import org.example.clinic.service.DoctorAccountService;
 import org.example.clinic.service.MedicalRecordService;
 import org.example.clinic.service.MedicineService;
 import org.example.clinic.service.NotificationService;
@@ -78,6 +79,8 @@ class SecurityConfigMockMvcTest {
     private AppointmentService appointmentService;
     @MockBean
     private DoctorService doctorService;
+    @MockBean
+    private DoctorAccountService doctorAccountService;
     @MockBean
     private MedicalRecordService medicalRecordService;
     @MockBean

@@ -8,10 +8,12 @@ import org.example.clinic.controller.form.UserProfileForm;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.time.LocalDate;
@@ -139,7 +141,7 @@ public class ReceptionistController {
         LocalDate queryDate = date != null ? LocalDate.parse(date) : LocalDate.now();
         Doctor doctor = doctorService.findById(doctorId)
                 .filter(Doctor::isActive)
-                .orElseThrow(() -> new IllegalArgumentException("Doctor not found."));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         List<Appointment> appointments = appointmentService.findByDateAndDoctorId(queryDate, doctorId);
 
         model.addAttribute("user", user);

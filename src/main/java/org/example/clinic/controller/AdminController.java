@@ -25,17 +25,20 @@ public class AdminController {
 
     private final UserService userService;
     private final DoctorService doctorService;
+    private final DoctorAccountService doctorAccountService;
     private final MedicineService medicineService;
     private final AppointmentService appointmentService;
     private final NotificationService notificationService;
 
     public AdminController(UserService userService,
                            DoctorService doctorService,
+                           DoctorAccountService doctorAccountService,
                            MedicineService medicineService,
                            AppointmentService appointmentService,
                            NotificationService notificationService) {
         this.userService = userService;
         this.doctorService = doctorService;
+        this.doctorAccountService = doctorAccountService;
         this.medicineService = medicineService;
         this.appointmentService = appointmentService;
         this.notificationService = notificationService;
@@ -139,25 +142,11 @@ public class AdminController {
         }
 
         try {
-            userService.register(form.name(), form.email(), form.password(), "DOCTOR");
-        } catch (IllegalArgumentException | DataIntegrityViolationException e) {
-            redirect.addFlashAttribute("errorMsg", UserFormErrors.REGISTRATION_EMAIL_UNAVAILABLE);
-            return "redirect:/admin/doctors";
-        }
-
-        try {
-            Integer userId = userService.findByEmail(form.email())
-                    .orElseThrow(() -> new IllegalStateException("User not found after creation"))
-                    .getId();
-
-            Doctor doctor = Doctor.builder()
-                    .userId(userId)
-                    .name(form.name())
-                    .specialization(doctorSpecialization)
-                    .active(true)
-                    .build();
-            doctorService.save(doctor);
+            doctorAccountService.createDoctorAccount(
+                    form.name(), form.email(), form.password(), doctorSpecialization);
             redirect.addFlashAttribute("successMsg", "Doctor \"" + form.name() + "\" added with login account.");
+        } catch (DuplicateDoctorAccountException e) {
+            redirect.addFlashAttribute("errorMsg", UserFormErrors.REGISTRATION_EMAIL_UNAVAILABLE);
         } catch (Exception e) {
             redirect.addFlashAttribute("errorMsg", e.getMessage());
         }

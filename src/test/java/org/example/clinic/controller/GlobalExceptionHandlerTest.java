@@ -1,6 +1,9 @@
 package org.example.clinic.controller;
 
 import org.example.clinic.entity.Appointment;
+import org.example.clinic.entity.AppointmentType;
+import org.example.clinic.entity.ClinicOffering;
+import org.example.clinic.entity.PaymentOrder;
 import org.example.clinic.entity.User;
 import org.example.clinic.service.AppointmentBookingService;
 import org.example.clinic.service.AppointmentService;
@@ -20,15 +23,19 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.security.test.context.support.WithMockUser;
 
 import java.util.Optional;
+import java.math.BigDecimal;
+import java.time.LocalDate;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -36,6 +43,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.view;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.flash;
 
 @WebMvcTest(
         controllers = {PatientController.class, PatientChatController.class},
@@ -115,6 +124,60 @@ class GlobalExceptionHandlerTest {
                 .andExpect(jsonPath("$.status").value(500))
                 .andExpect(jsonPath("$.error").value("Internal server error"))
                 .andExpect(content().string(not(containsString("private upstream details"))));
+    }
+
+    @Test
+    void springClientErrorReturnsGenericBadRequestView() throws Exception {
+        mockMvc.perform(post("/patient/appointments/book"))
+                .andExpect(status().isBadRequest())
+                .andExpect(view().name("error/400"))
+                .andExpect(content().string(containsString("Bad Request")));
+    }
+
+    @Test
+    void unexpectedBookingFailureUsesGenericMessage() throws Exception {
+        when(paymentOrderService.isConfigured())
+                .thenThrow(new DataAccessResourceFailureException("database-secret-detail"));
+
+        mockMvc.perform(post("/patient/appointments/book")
+                        .param("offeringId", "2")
+                        .param("slotId", "6")
+                        .param("date", "2035-04-05"))
+                .andExpect(redirectedUrl("/patient/appointments/book?date=2035-04-05"))
+                .andExpect(flash().attribute("errorMsg", "Booking failed. Please try again."));
+    }
+
+    @Test
+    void bookingBusinessFailureKeepsItsUserFacingMessage() throws Exception {
+        when(paymentOrderService.isConfigured()).thenReturn(true);
+        when(clinicOfferingService.findById(2)).thenReturn(Optional.empty());
+
+        mockMvc.perform(post("/patient/appointments/book")
+                        .param("offeringId", "2")
+                        .param("slotId", "6")
+                        .param("date", "2035-04-05"))
+                .andExpect(redirectedUrl("/patient/appointments/book?date=2035-04-05"))
+                .andExpect(flash().attribute("errorMsg", "This service is no longer available."));
+    }
+
+    @Test
+    void checkoutFailureUsesGenericMessageWithoutDetails() throws Exception {
+        when(paymentOrderService.isConfigured()).thenReturn(true);
+        when(clinicOfferingService.findById(2)).thenReturn(Optional.of(ClinicOffering.builder()
+                .id(2).name("Consultation").type(AppointmentType.SPECIALIST)
+                .price(new BigDecimal("100")).active(true).build()));
+        when(appointmentBookingService.book(any(Appointment.class), eq(6), any(LocalDate.class)))
+                .thenReturn(PaymentOrder.builder().id(7).build());
+        when(paymentOrderService.checkoutUrl(7, 1))
+                .thenThrow(new DataAccessResourceFailureException("checkout-secret-detail"));
+
+        mockMvc.perform(post("/patient/appointments/book")
+                        .param("offeringId", "2")
+                        .param("slotId", "6")
+                        .param("date", "2035-04-05"))
+                .andExpect(redirectedUrl("/patient/transactions"))
+                .andExpect(flash().attribute("errorMsg",
+                        "Your appointment is saved, but payment could not be started. Retry it from Transactions."));
     }
 
     @Test

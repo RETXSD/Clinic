@@ -9,8 +9,10 @@ import org.example.clinic.service.NotificationService;
 import org.example.clinic.service.UserService;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
@@ -47,7 +49,7 @@ public class ClinicOfferingController {
                            @AuthenticationPrincipal UserDetails principal, Model model) {
         User user = userService.findByEmail(principal.getUsername()).orElseThrow();
         ClinicOffering offering = offeringService.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException("Service offering not found."));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         model.addAttribute("user", user);
         model.addAttribute("offering", offering);
         model.addAttribute("specializations", Specialization.values());

@@ -1,0 +1,110 @@
+﻿<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <meta name="description" content="An unexpected error occurred — ClinicIS"/>
+  <title>400 Bad Request — ClinicIS</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous"/>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet"/>
+  <th:block th:replace="~{layout/base :: headLinks}"></th:block>
+  <link rel="stylesheet" th:href="@{/css/clinic.css}"/>
+  <style>
+    body {
+      display: grid;
+      place-items: center;
+      min-height: 100vh;
+      background: linear-gradient(135deg, #fff0f4 0%, #fce6ed 45%, #f0f4ff 100%);
+      position: relative;
+      overflow: hidden;
+    }
+    body::before {
+      content: '';
+      position: absolute;
+      top: -140px; right: -140px;
+      width: 460px; height: 460px;
+      background: radial-gradient(circle, rgba(224,0,77,.14) 0%, transparent 70%);
+      border-radius: 50%;
+      animation: floatBlob 8s ease-in-out infinite;
+      pointer-events: none;
+    }
+    body::after {
+      content: '';
+      position: absolute;
+      bottom: -120px; left: -120px;
+      width: 360px; height: 360px;
+      background: radial-gradient(circle, rgba(59,130,246,.10) 0%, transparent 70%);
+      border-radius: 50%;
+      animation: floatBlob 11s ease-in-out infinite reverse;
+      pointer-events: none;
+    }
+    @keyframes floatBlob {
+      0%, 100% { transform: translateY(0) scale(1); }
+      50%       { transform: translateY(-28px) scale(1.04); }
+    }
+    .error-card {
+      background: rgba(255,255,255,.94);
+      backdrop-filter: blur(14px);
+      border-radius: 12px;
+      border: 0.5px solid rgba(224,0,77,.12);
+      box-shadow: rgba(0,0,0,.15) 0px 8px 32px;
+      padding: 52px 48px;
+      text-align: center;
+      max-width: 480px;
+      width: 100%;
+      margin: 24px;
+      position: relative;
+      z-index: 1;
+      animation: cardSlideIn .5s cubic-bezier(.22,1,.36,1) both;
+    }
+    @keyframes cardSlideIn {
+      from { opacity: 0; transform: translateY(20px) scale(.98); }
+      to   { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .error-icon {
+      font-size: 72px;
+      margin-bottom: 20px;
+      display: block;
+      animation: pulse 2s ease-in-out infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); }
+      50%       { transform: scale(1.05); }
+    }
+    .error-code {
+      font-size: 13px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 1.5px;
+      color: #e0004d;
+      margin-bottom: 8px;
+    }
+    .error-title {
+      font-size: 28px;
+      font-weight: 800;
+      color: #1a1a2e;
+      margin-bottom: 10px;
+      letter-spacing: -.3px;
+    }
+    .error-desc {
+      font-size: 15px;
+      color: #666666;
+      line-height: 1.6;
+      margin-bottom: 32px;
+    }
+  </style>
+</head>
+<body>
+  <div class="error-card">
+    <span class="error-icon"><i class="las la-exclamation-circle" style="color:var(--hd-red)"></i></span>
+    <div class="error-code">Error 400</div>
+    <h1 class="error-title">Bad Request</h1>
+    <p class="error-desc">The request could not be completed. Please check your input and try again.</p>
+    <div style="display:flex;flex-direction:column;gap:10px;align-items:center">
+      <a th:href="@{/dashboard}" class="btn btn-primary btn-full"><i class="las la-home"></i> Go to Dashboard</a>
+      <a th:href="@{/login}" class="btn btn-secondary btn-full" style="border-radius:50px">← Back to Login</a>
+    </div>
+  </div>
+</body>
+</html>

@@ -12,10 +12,15 @@ import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.UUID;
 
 @Service
 public class PaymentOrderService {
+    // Midtrans response code examples: 201/202 at https://docs.midtrans.com/reference/js-callback;
+    // 407 (expired) at https://docs.midtrans.com/reference/code-4xx.
+    private static final Set<String> ACCEPTED_VERIFIED_STATUS_CODES = Set.of("200", "201", "202", "407");
+
     private final PaymentOrderDao orderDao;
     private final AppointmentService appointmentService;
     private final MedicalRecordDao medicalRecordDao;
@@ -244,15 +249,11 @@ public class PaymentOrderService {
         }
 
         JsonNode verified = midtrans.getTransactionStatus(notification.orderId());
+        validateVerifiedStatusResponse(verified, notification.orderId(), order.getTotalAmount(),
+                "Midtrans status does not match the payment order.");
         String status = verified.path("transaction_status").asText("").toLowerCase(Locale.ROOT);
-        String statusCode = verified.path("status_code").asText("");
         String fraudStatus = verified.path("fraud_status").asText("");
         String grossAmount = verified.path("gross_amount").asText("");
-        if (!notification.orderId().equals(verified.path("order_id").asText())
-                || (!statusCode.isBlank() && !"200".equals(statusCode))
-                || grossAmount.isBlank() || new BigDecimal(grossAmount).compareTo(order.getTotalAmount()) != 0) {
-            throw new SecurityException("Midtrans status does not match the payment order.");
-        }
 
         PaymentAttemptStatus attemptStatus = switch (status) {
             case "settlement" -> PaymentAttemptStatus.PAID;
@@ -332,10 +333,8 @@ public class PaymentOrderService {
     }
 
     private void applyStatusFromServer(PaymentOrder order, PaymentAttempt attempt, JsonNode verified) {
-        if (!attempt.getGatewayOrderId().equals(verified.path("order_id").asText())
-                || !"200".equals(verified.path("status_code").asText())) {
-            throw new SecurityException("Midtrans status response does not match the payment attempt.");
-        }
+        validateVerifiedStatusResponse(verified, attempt.getGatewayOrderId(), order.getTotalAmount(),
+                "Midtrans status response does not match the payment attempt.");
         String status = verified.path("transaction_status").asText("").toLowerCase(Locale.ROOT);
         String fraud = verified.path("fraud_status").asText("");
         PaymentAttemptStatus attemptStatus = switch (status) {
@@ -362,6 +361,18 @@ public class PaymentOrderService {
             if (latest != null && latest.getId().equals(attempt.getId())) {
                 handleTerminalAttempt(locked);
             }
+        }
+    }
+
+    private void validateVerifiedStatusResponse(JsonNode verified, String expectedGatewayOrderId,
+                                                BigDecimal expectedAmount, String mismatchMessage) {
+        String statusCode = verified.path("status_code").asText("");
+        String grossAmount = verified.path("gross_amount").asText("");
+        if (!expectedGatewayOrderId.equals(verified.path("order_id").asText())
+                || !ACCEPTED_VERIFIED_STATUS_CODES.contains(statusCode)
+                || grossAmount.isBlank()
+                || new BigDecimal(grossAmount).compareTo(expectedAmount) != 0) {
+            throw new SecurityException(mismatchMessage);
         }
     }
 

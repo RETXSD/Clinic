@@ -1,6 +1,8 @@
 package org.example.clinic.controller;
 
 import jakarta.validation.Valid;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.example.clinic.entity.*;
 import org.example.clinic.service.*;
 import org.example.clinic.service.DeepSeekChatService;
@@ -24,6 +26,8 @@ import java.util.List;
 @Controller
 @RequestMapping("/patient")
 public class PatientController {
+
+    private static final Logger log = LoggerFactory.getLogger(PatientController.class);
 
     private final UserService userService;
     private final AppointmentService appointmentService;
@@ -150,8 +154,13 @@ public class PatientController {
                     .notes(notes)
                     .build();
             paymentOrder = appointmentBookingService.book(appt, slotId, appointmentDate);
-        } catch (Exception e) {
+        } catch (IllegalArgumentException | IllegalStateException e) {
             redirect.addFlashAttribute("errorMsg", e.getMessage());
+            redirect.addAttribute("date", date);
+            return "redirect:/patient/appointments/book";
+        } catch (Exception e) {
+            log.error("Failed to book appointment", e);
+            redirect.addFlashAttribute("errorMsg", "Booking failed. Please try again.");
             redirect.addAttribute("date", date);
             return "redirect:/patient/appointments/book";
         }
@@ -159,7 +168,8 @@ public class PatientController {
         try {
             return "redirect:" + paymentOrderService.checkoutUrl(paymentOrder.getId(), user.getId());
         } catch (Exception e) {
-            redirect.addFlashAttribute("errorMsg", "Your appointment is saved, but payment could not be started. Retry it from Transactions. " + e.getMessage());
+            log.error("Appointment was booked but checkout could not be started", e);
+            redirect.addFlashAttribute("errorMsg", "Your appointment is saved, but payment could not be started. Retry it from Transactions.");
             return "redirect:/patient/transactions";
         }
     }

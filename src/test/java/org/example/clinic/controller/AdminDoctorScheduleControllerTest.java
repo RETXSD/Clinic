@@ -1,0 +1,254 @@
+package org.example.clinic.controller;
+
+import org.example.clinic.config.SecurityConfig;
+import org.example.clinic.entity.DayOfWeek;
+import org.example.clinic.entity.Doctor;
+import org.example.clinic.entity.DoctorSchedule;
+import org.example.clinic.entity.Role;
+import org.example.clinic.entity.Specialization;
+import org.example.clinic.entity.User;
+import org.example.clinic.service.AppointmentService;
+import org.example.clinic.service.ClinicUserDetailsService;
+import org.example.clinic.service.DoctorAccountService;
+import org.example.clinic.service.DoctorService;
+import org.example.clinic.service.MedicineService;
+import org.example.clinic.service.NotificationService;
+import org.example.clinic.service.UserService;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.UserRequestPostProcessor;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.time.LocalTime;
+import java.util.List;
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.flash;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.model;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrlPattern;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.view;
+
+@WebMvcTest(
+        controllers = AdminController.class,
+        properties = {"spring.security.user.name=test", "spring.security.user.password=test"}
+)
+@Import({SecurityConfig.class, GlobalExceptionHandler.class})
+class AdminDoctorScheduleControllerTest {
+
+    private static final Integer DOCTOR_ID = 5;
+    private static final String ADMIN_EMAIL = "admin@example.com";
+    private static final String SCHEDULES_URL = "/admin/doctors/5/schedules";
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @MockBean
+    private ClinicUserDetailsService clinicUserDetailsService;
+    @MockBean
+    private UserService userService;
+    @MockBean
+    private DoctorService doctorService;
+    @MockBean
+    private DoctorAccountService doctorAccountService;
+    @MockBean
+    private MedicineService medicineService;
+    @MockBean
+    private AppointmentService appointmentService;
+    @MockBean
+    private NotificationService notificationService;
+
+    @BeforeEach
+    void setUp() {
+        when(userService.findByEmail(ADMIN_EMAIL)).thenReturn(Optional.of(User.builder()
+                .id(1).name("Admin User").email(ADMIN_EMAIL).role(Role.ADMIN).build()));
+        when(doctorService.findById(DOCTOR_ID)).thenReturn(Optional.of(doctor(DOCTOR_ID)));
+        when(doctorService.findSchedulesByDoctorId(DOCTOR_ID)).thenReturn(List.of());
+        when(notificationService.countUnread(1)).thenReturn(0);
+    }
+
+    @Test
+    void schedulePageListsRowsByDayAndStartTime() throws Exception {
+        DoctorSchedule tuesdayLate = schedule(3, DayOfWeek.TUESDAY, "13:00", "14:00");
+        DoctorSchedule monday = schedule(1, DayOfWeek.MONDAY, "09:00", "10:00");
+        DoctorSchedule tuesdayEarly = schedule(2, DayOfWeek.TUESDAY, "09:00", "10:00");
+        when(doctorService.findSchedulesByDoctorId(DOCTOR_ID))
+                .thenReturn(List.of(tuesdayLate, monday, tuesdayEarly));
+
+        mockMvc.perform(get(SCHEDULES_URL).with(admin()))
+                .andExpect(status().isOk())
+                .andExpect(view().name("admin/doctor-schedules"))
+                .andExpect(model().attribute("schedules", List.of(monday, tuesdayEarly, tuesdayLate)));
+    }
+
+    @Test
+    void doctorsPageShowsScheduleLinkAndNoScheduleBadge() throws Exception {
+        when(doctorService.findAll()).thenReturn(List.of(doctor(DOCTOR_ID)));
+
+        mockMvc.perform(get("/admin/doctors").with(admin()))
+                .andExpect(status().isOk())
+                .andExpect(view().name("admin/doctors"))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("No schedule")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString(
+                        "/admin/doctors/" + DOCTOR_ID + "/schedules")));
+    }
+
+    @Test
+    void createScheduleAcceptsHourMinuteAndSecondTimeFormats() throws Exception {
+        mockMvc.perform(post(SCHEDULES_URL + "/create")
+                        .with(admin()).with(csrf())
+                        .param("dayOfWeek", "monday")
+                        .param("startTime", "09:15")
+                        .param("endTime", "12:30:45"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl(SCHEDULES_URL))
+                .andExpect(flash().attribute("successMsg", "Doctor schedule added."));
+
+        org.mockito.ArgumentCaptor<DoctorSchedule> captor =
+                org.mockito.ArgumentCaptor.forClass(DoctorSchedule.class);
+        verify(doctorService).saveSchedule(captor.capture());
+        assertThat(captor.getValue().getDoctorId()).isEqualTo(DOCTOR_ID);
+        assertThat(captor.getValue().getDayOfWeek()).isEqualTo(DayOfWeek.MONDAY);
+        assertThat(captor.getValue().getStartTime()).isEqualTo(LocalTime.of(9, 15));
+        assertThat(captor.getValue().getEndTime()).isEqualTo(LocalTime.of(12, 30, 45));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "FUNDAY,09:00,10:00",
+            "MONDAY,25:00,10:00",
+            "MONDAY,09:00,invalid"
+    })
+    void invalidDayOrTimeIsFlashedInsteadOfReturningBadRequest(String day, String start, String end)
+            throws Exception {
+        mockMvc.perform(post(SCHEDULES_URL + "/create")
+                        .with(admin()).with(csrf())
+                        .param("dayOfWeek", day)
+                        .param("startTime", start)
+                        .param("endTime", end))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl(SCHEDULES_URL))
+                .andExpect(flash().attributeExists("errorMsg"));
+
+        verify(doctorService, never()).saveSchedule(any(DoctorSchedule.class));
+    }
+
+    @Test
+    void unknownDoctorReturnsNotFoundView() throws Exception {
+        when(doctorService.findById(999)).thenReturn(Optional.empty());
+
+        mockMvc.perform(get("/admin/doctors/999/schedules").with(admin()))
+                .andExpect(status().isNotFound())
+                .andExpect(view().name("error/404"));
+    }
+
+    @Test
+    void forgedScheduleDeleteReturnsNotFoundView() throws Exception {
+        doThrow(new ResponseStatusException(HttpStatus.NOT_FOUND))
+                .when(doctorService).deleteSchedule(DOCTOR_ID, 27);
+
+        mockMvc.perform(post(SCHEDULES_URL + "/27/delete").with(admin()).with(csrf()))
+                .andExpect(status().isNotFound())
+                .andExpect(view().name("error/404"));
+
+        verify(doctorService).deleteSchedule(DOCTOR_ID, 27);
+    }
+
+    @Test
+    void unexpectedScheduleFailureUsesGenericFlashMessage() throws Exception {
+        doThrow(new IllegalStateException("database detail"))
+                .when(doctorService).saveSchedule(any(DoctorSchedule.class));
+
+        mockMvc.perform(post(SCHEDULES_URL + "/create")
+                        .with(admin()).with(csrf())
+                        .param("dayOfWeek", "MONDAY")
+                        .param("startTime", "09:00")
+                        .param("endTime", "10:00"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(flash().attribute("errorMsg", "Could not save the schedule. Please try again."));
+    }
+
+    @Test
+    void deletingScheduleRedirectsWithSuccessMessage() throws Exception {
+        mockMvc.perform(post(SCHEDULES_URL + "/27/delete").with(admin()).with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl(SCHEDULES_URL))
+                .andExpect(flash().attribute("successMsg", "Doctor schedule deleted."));
+
+        verify(doctorService).deleteSchedule(DOCTOR_ID, 27);
+    }
+
+    @Test
+    void doctorRoleIsDeniedOnAllScheduleEndpoints() throws Exception {
+        mockMvc.perform(get(SCHEDULES_URL).with(user("doctor@example.com").roles("DOCTOR")))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post(SCHEDULES_URL + "/create")
+                        .with(user("doctor@example.com").roles("DOCTOR")).with(csrf())
+                        .param("dayOfWeek", "MONDAY").param("startTime", "09:00").param("endTime", "10:00"))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post(SCHEDULES_URL + "/27/delete")
+                        .with(user("doctor@example.com").roles("DOCTOR")).with(csrf()))
+                .andExpect(status().isForbidden());
+
+        verify(doctorService, never()).saveSchedule(any(DoctorSchedule.class));
+        verify(doctorService, never()).deleteSchedule(DOCTOR_ID, 27);
+    }
+
+    @Test
+    void anonymousIsRedirectedToLoginOnAllScheduleEndpoints() throws Exception {
+        MockHttpServletRequestBuilder create = post(SCHEDULES_URL + "/create").with(csrf())
+                .param("dayOfWeek", "MONDAY").param("startTime", "09:00").param("endTime", "10:00");
+        MockHttpServletRequestBuilder delete = post(SCHEDULES_URL + "/27/delete").with(csrf());
+
+        mockMvc.perform(get(SCHEDULES_URL))
+                .andExpect(status().is3xxRedirection()).andExpect(redirectedUrlPattern("**/login"));
+        mockMvc.perform(create)
+                .andExpect(status().is3xxRedirection()).andExpect(redirectedUrlPattern("**/login"));
+        mockMvc.perform(delete)
+                .andExpect(status().is3xxRedirection()).andExpect(redirectedUrlPattern("**/login"));
+    }
+
+    @Test
+    void createPostWithoutCsrfIsRejected() throws Exception {
+        mockMvc.perform(post(SCHEDULES_URL + "/create").with(admin())
+                        .param("dayOfWeek", "MONDAY").param("startTime", "09:00").param("endTime", "10:00"))
+                .andExpect(status().isForbidden());
+
+        verify(doctorService, never()).saveSchedule(any(DoctorSchedule.class));
+    }
+
+    private UserRequestPostProcessor admin() {
+        return user(ADMIN_EMAIL).roles("ADMIN");
+    }
+
+    private Doctor doctor(Integer id) {
+        return Doctor.builder().id(id).name("Dr Test")
+                .specialization(Specialization.GENERAL).active(true).build();
+    }
+
+    private DoctorSchedule schedule(Integer id, DayOfWeek day, String start, String end) {
+        return DoctorSchedule.builder().id(id).doctorId(DOCTOR_ID).dayOfWeek(day)
+                .startTime(LocalTime.parse(start)).endTime(LocalTime.parse(end)).build();
+    }
+}

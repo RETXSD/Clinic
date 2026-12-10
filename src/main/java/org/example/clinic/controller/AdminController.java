@@ -1,20 +1,30 @@
 package org.example.clinic.controller;
 
 import jakarta.validation.Valid;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.example.clinic.controller.form.UserCreationForm;
 import org.example.clinic.controller.form.UserFormErrors;
 import org.example.clinic.entity.*;
 import org.example.clinic.service.*;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
+import java.time.LocalTime;
+import java.time.format.DateTimeParseException;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 
 /**
  * AdminController — full system administration.
@@ -22,6 +32,8 @@ import java.util.List;
 @Controller
 @RequestMapping("/admin")
 public class AdminController {
+
+    private static final Logger log = LoggerFactory.getLogger(AdminController.class);
 
     private final UserService userService;
     private final DoctorService doctorService;
@@ -116,11 +128,98 @@ public class AdminController {
     @GetMapping("/doctors")
     public String doctors(@AuthenticationPrincipal UserDetails ud, Model model) {
         User user = currentUser(ud);
+        List<Doctor> doctors = doctorService.findAll();
+        Map<Integer, Integer> scheduleCounts = new HashMap<>();
+        for (Doctor doctor : doctors) {
+            scheduleCounts.put(doctor.getId(), doctorService.findSchedulesByDoctorId(doctor.getId()).size());
+        }
+
         model.addAttribute("user", user);
-        model.addAttribute("doctors", doctorService.findAll());
+        model.addAttribute("doctors", doctors);
+        model.addAttribute("scheduleCounts", scheduleCounts);
         model.addAttribute("specializations", Specialization.values());
         model.addAttribute("unreadCount", notificationService.countUnread(user.getId()));
         return "admin/doctors";
+    }
+
+    @GetMapping("/doctors/{id}/schedules")
+    public String doctorSchedules(@PathVariable Integer id,
+                                  @AuthenticationPrincipal UserDetails ud,
+                                  Model model) {
+        Doctor doctor = doctorService.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        List<DoctorSchedule> schedules = doctorService.findSchedulesByDoctorId(id).stream()
+                .sorted(Comparator.comparing(DoctorSchedule::getDayOfWeek)
+                        .thenComparing(DoctorSchedule::getStartTime))
+                .toList();
+        User user = currentUser(ud);
+
+        model.addAttribute("user", user);
+        model.addAttribute("doctor", doctor);
+        model.addAttribute("schedules", schedules);
+        model.addAttribute("daysOfWeek", DayOfWeek.values());
+        model.addAttribute("unreadCount", notificationService.countUnread(user.getId()));
+        return "admin/doctor-schedules";
+    }
+
+    @PostMapping("/doctors/{id}/schedules/create")
+    public String createDoctorSchedule(@PathVariable Integer id,
+                                       @RequestParam(required = false) String dayOfWeek,
+                                       @RequestParam(required = false) String startTime,
+                                       @RequestParam(required = false) String endTime,
+                                       RedirectAttributes redirect) {
+        try {
+            DoctorSchedule schedule = DoctorSchedule.builder()
+                    .doctorId(id)
+                    .dayOfWeek(parseDayOfWeek(dayOfWeek))
+                    .startTime(parseTime(startTime, "Start time"))
+                    .endTime(parseTime(endTime, "End time"))
+                    .build();
+            doctorService.saveSchedule(schedule);
+            redirect.addFlashAttribute("successMsg", "Doctor schedule added.");
+        } catch (ResponseStatusException exception) {
+            throw exception;
+        } catch (IllegalArgumentException exception) {
+            redirect.addFlashAttribute("errorMsg", exception.getMessage());
+        } catch (Exception exception) {
+            log.error("Failed to create schedule for doctor {}", id, exception);
+            redirect.addFlashAttribute("errorMsg", "Could not save the schedule. Please try again.");
+        }
+        return "redirect:/admin/doctors/" + id + "/schedules";
+    }
+
+    @PostMapping("/doctors/{id}/schedules/{scheduleId}/delete")
+    public String deleteDoctorSchedule(@PathVariable Integer id,
+                                       @PathVariable Integer scheduleId,
+                                       RedirectAttributes redirect) {
+        try {
+            doctorService.deleteSchedule(id, scheduleId);
+            redirect.addFlashAttribute("successMsg", "Doctor schedule deleted.");
+        } catch (ResponseStatusException exception) {
+            throw exception;
+        } catch (Exception exception) {
+            log.error("Failed to delete schedule {} for doctor {}", scheduleId, id, exception);
+            redirect.addFlashAttribute("errorMsg", "Could not delete the schedule. Please try again.");
+        }
+        return "redirect:/admin/doctors/" + id + "/schedules";
+    }
+
+    private DayOfWeek parseDayOfWeek(String value) {
+        try {
+            if (value == null || value.isBlank()) throw new IllegalArgumentException();
+            return DayOfWeek.valueOf(value.strip().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException exception) {
+            throw new IllegalArgumentException("Choose a valid day of the week.");
+        }
+    }
+
+    private LocalTime parseTime(String value, String fieldName) {
+        try {
+            if (value == null || value.isBlank()) throw new DateTimeParseException("Time is required", "", 0);
+            return LocalTime.parse(value.strip());
+        } catch (DateTimeParseException exception) {
+            throw new IllegalArgumentException(fieldName + " must use HH:mm or HH:mm:ss format.");
+        }
     }
 
     @PostMapping("/doctors/create")

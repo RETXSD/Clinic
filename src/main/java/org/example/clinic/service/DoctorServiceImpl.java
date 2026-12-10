@@ -5,7 +5,9 @@ import org.example.clinic.dao.DoctorScheduleDao;
 import org.example.clinic.entity.Doctor;
 import org.example.clinic.entity.DoctorSchedule;
 import org.example.clinic.entity.Specialization;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 import java.util.Optional;
@@ -64,16 +66,48 @@ public class DoctorServiceImpl implements DoctorService {
 
     @Override
     public void saveSchedule(DoctorSchedule schedule) {
+        requireDoctor(schedule.getDoctorId());
+        if (schedule.getStartTime() == null || schedule.getEndTime() == null) {
+            throw new IllegalArgumentException("Start and end times are required.");
+        }
+        if (schedule.getDayOfWeek() == null) {
+            throw new IllegalArgumentException("Choose a valid day of the week.");
+        }
+        if (!schedule.getEndTime().isAfter(schedule.getStartTime())) {
+            throw new IllegalArgumentException("End time must be after start time.");
+        }
+
+        List<DoctorSchedule> sameDaySchedules = scheduleDao.findByDoctorIdAndDay(
+                schedule.getDoctorId(), schedule.getDayOfWeek());
+        boolean overlapsOrTouches = sameDaySchedules.stream().anyMatch(existing ->
+                !schedule.getStartTime().isAfter(existing.getEndTime())
+                        && !existing.getStartTime().isAfter(schedule.getEndTime()));
+        if (overlapsOrTouches) {
+            throw new IllegalArgumentException(
+                    "This schedule overlaps or touches an existing row. Edit the existing row to create one longer schedule.");
+        }
         scheduleDao.save(schedule);
     }
 
     @Override
-    public void deleteSchedule(Integer scheduleId) {
+    public void deleteSchedule(Integer doctorId, Integer scheduleId) {
+        requireDoctor(doctorId);
+        DoctorSchedule schedule = scheduleDao.findById(scheduleId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        if (!doctorId.equals(schedule.getDoctorId())) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        }
         scheduleDao.deleteById(scheduleId);
     }
 
     @Override
     public List<DoctorSchedule> findSchedulesByDoctorId(Integer doctorId) {
+        requireDoctor(doctorId);
         return scheduleDao.findByDoctorId(doctorId);
+    }
+
+    private void requireDoctor(Integer doctorId) {
+        doctorDao.findById(doctorId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
     }
 }

@@ -19,6 +19,6 @@ public interface DoctorService {
 
     // Schedule management
     void saveSchedule(DoctorSchedule schedule);
-    void deleteSchedule(Integer scheduleId);
+    void deleteSchedule(Integer doctorId, Integer scheduleId);
     List<DoctorSchedule> findSchedulesByDoctorId(Integer doctorId);
 }

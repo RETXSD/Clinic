@@ -109,6 +109,8 @@ public class AdminController {
         try {
             userService.register(form.name(), form.email(), form.password(), selectedRole.name());
             redirect.addFlashAttribute("successMsg", "User created successfully.");
+        } catch (SecurityException | ResponseStatusException e) {
+            throw e;
         } catch (IllegalArgumentException | DataIntegrityViolationException e) {
             redirect.addFlashAttribute("errorMsg", UserFormErrors.REGISTRATION_EMAIL_UNAVAILABLE);
         } catch (Exception e) {
@@ -178,7 +180,7 @@ public class AdminController {
                     .build();
             doctorService.saveSchedule(schedule);
             redirect.addFlashAttribute("successMsg", "Doctor schedule added.");
-        } catch (ResponseStatusException exception) {
+        } catch (SecurityException | ResponseStatusException exception) {
             throw exception;
         } catch (IllegalArgumentException exception) {
             redirect.addFlashAttribute("errorMsg", exception.getMessage());
@@ -196,7 +198,7 @@ public class AdminController {
         try {
             doctorService.deleteSchedule(id, scheduleId);
             redirect.addFlashAttribute("successMsg", "Doctor schedule deleted.");
-        } catch (ResponseStatusException exception) {
+        } catch (SecurityException | ResponseStatusException exception) {
             throw exception;
         } catch (Exception exception) {
             log.error("Failed to delete schedule {} for doctor {}", scheduleId, id, exception);
@@ -245,6 +247,8 @@ public class AdminController {
             doctorAccountService.createDoctorAccount(
                     form.name(), form.email(), form.password(), doctorSpecialization);
             redirect.addFlashAttribute("successMsg", "Doctor \"" + form.name() + "\" added with login account.");
+        } catch (SecurityException | ResponseStatusException e) {
+            throw e;
         } catch (DuplicateDoctorAccountException e) {
             redirect.addFlashAttribute("errorMsg", UserFormErrors.REGISTRATION_EMAIL_UNAVAILABLE);
         } catch (Exception e) {

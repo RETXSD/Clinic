@@ -30,6 +30,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -39,6 +40,7 @@ import java.util.stream.Stream;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
@@ -51,6 +53,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.flash;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.forwardedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrlPattern;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.view;
 import static org.mockito.Mockito.doThrow;
@@ -59,6 +62,7 @@ import static org.mockito.Mockito.doThrow;
         controllers = {
                 AuthController.class,
                 AdminController.class,
+                AppointmentSlotController.class,
                 DoctorController.class,
                 PatientController.class,
                 ReceptionistController.class,
@@ -199,6 +203,20 @@ class SecurityConfigMockMvcTest {
     }
 
     @org.junit.jupiter.api.Test
+    void transactionRefreshOwnershipFailureReachesForbiddenHandler() throws Exception {
+        when(userService.findByEmail("patient@example.com"))
+                .thenReturn(Optional.of(User.builder().id(4).email("patient@example.com").role(Role.PATIENT).build()));
+        doThrow(new SecurityException("payment order belongs to another patient"))
+                .when(paymentOrderService).refreshStatus(77, 4);
+
+        mockMvc.perform(get("/patient/transactions")
+                        .param("payment", "77")
+                        .with(user("patient@example.com").roles("PATIENT")))
+                .andExpect(status().isForbidden())
+                .andExpect(view().name("error/403"));
+    }
+
+    @org.junit.jupiter.api.Test
     void patientCancellingAnotherPatientsAppointmentGetsForbiddenView() throws Exception {
         when(appointmentService.findById(42))
                 .thenReturn(Optional.of(Appointment.builder().id(42).patientId(2)
@@ -224,6 +242,117 @@ class SecurityConfigMockMvcTest {
                         .with(user("doctor@example.com").roles("DOCTOR")))
                 .andExpect(status().isForbidden())
                 .andExpect(view().name("error/403"));
+    }
+
+    @org.junit.jupiter.api.Test
+    void doctorSavingRecordForAnotherDoctorsAppointmentGetsForbiddenView() throws Exception {
+        prepareDoctorRecordAppointment(Appointment.builder().id(77).doctorId(21)
+                .status(AppointmentStatus.CONFIRMED).build());
+
+        mockMvc.perform(post("/doctor/appointments/77/record")
+                        .with(user("doctor@example.com").roles("DOCTOR"))
+                        .with(csrf())
+                        .param("complaint", "Headache")
+                        .param("diagnosis", "Rest"))
+                .andExpect(status().isForbidden())
+                .andExpect(view().name("error/403"));
+    }
+
+    @org.junit.jupiter.api.Test
+    void unexpectedRecordSaveFailureShowsGenericMessage() throws Exception {
+        prepareDoctorRecordAppointment(Appointment.builder().id(77).doctorId(20)
+                .status(AppointmentStatus.CONFIRMED).build());
+        doThrow(new RuntimeException("unexpected private detail"))
+                .when(medicalRecordService).saveConsultation(any(), anyList());
+
+        mockMvc.perform(post("/doctor/appointments/77/record")
+                        .with(user("doctor@example.com").roles("DOCTOR"))
+                        .with(csrf())
+                        .param("complaint", "Headache")
+                        .param("diagnosis", "Rest"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(flash().attribute("errorMsg", FlashMessages.GENERIC_FALLBACK));
+    }
+
+    @org.junit.jupiter.api.Test
+    void numberFormatFailureWhileSavingRecordShowsNumberMessage() throws Exception {
+        prepareDoctorRecordAppointment(Appointment.builder().id(77).doctorId(20)
+                .status(AppointmentStatus.CONFIRMED).build());
+
+        mockMvc.perform(post("/doctor/appointments/77/record")
+                        .with(user("doctor@example.com").roles("DOCTOR"))
+                        .with(csrf())
+                        .param("complaint", "Headache")
+                        .param("diagnosis", "Rest")
+                        .param("medicineIds", "91")
+                        .param("quantities", "not-a-number")
+                        .param("dosageInstructions", "Once daily"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(flash().attribute("errorMsg", "Please enter a valid number."));
+    }
+
+    @org.junit.jupiter.api.Test
+    void userFacingRecordSaveStateMessageIsPreserved() throws Exception {
+        prepareDoctorRecordAppointment(Appointment.builder().id(77).doctorId(20)
+                .status(AppointmentStatus.PENDING).build());
+
+        mockMvc.perform(post("/doctor/appointments/77/record")
+                        .with(user("doctor@example.com").roles("DOCTOR"))
+                        .with(csrf())
+                        .param("complaint", "Headache")
+                        .param("diagnosis", "Rest"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(flash().attribute("errorMsg",
+                        "The appointment has not been paid or has already been completed."));
+    }
+
+    @org.junit.jupiter.api.Test
+    void unexpectedAppointmentSlotDataFailureShowsGenericMessage() throws Exception {
+        doThrow(new DataAccessResourceFailureException("private database detail"))
+                .when(appointmentSlotService).create(any(), any(), any(), anyInt());
+
+        mockMvc.perform(post("/admin/appointment-slots/new")
+                        .with(user("admin@example.com").roles("ADMIN"))
+                        .with(csrf())
+                        .param("date", "2026-12-15")
+                        .param("startTime", "08:00")
+                        .param("endTime", "08:30")
+                        .param("quota", "10"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/admin/appointment-slots"))
+                .andExpect(flash().attribute("errorMsg", FlashMessages.GENERIC_FALLBACK));
+    }
+
+    @org.junit.jupiter.api.Test
+    void appointmentSlotNumberFormatFailureShowsNumberMessage() throws Exception {
+        doThrow(new NumberFormatException("For input string: private"))
+                .when(appointmentSlotService).create(any(), any(), any(), anyInt());
+
+        mockMvc.perform(post("/admin/appointment-slots/new")
+                        .with(user("admin@example.com").roles("ADMIN"))
+                        .with(csrf())
+                        .param("date", "2026-12-15")
+                        .param("startTime", "08:00")
+                        .param("endTime", "08:30")
+                        .param("quota", "10"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(flash().attribute("errorMsg", "Please enter a valid number."));
+    }
+
+    @org.junit.jupiter.api.Test
+    void appointmentSlotUserFacingStateMessageIsPreserved() throws Exception {
+        doThrow(new IllegalStateException("The quota cannot be below current bookings."))
+                .when(appointmentSlotService).create(any(), any(), any(), anyInt());
+
+        mockMvc.perform(post("/admin/appointment-slots/new")
+                        .with(user("admin@example.com").roles("ADMIN"))
+                        .with(csrf())
+                        .param("date", "2026-12-15")
+                        .param("startTime", "08:00")
+                        .param("endTime", "08:30")
+                        .param("quota", "10"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(flash().attribute("errorMsg", "The quota cannot be below current bookings."));
     }
 
     @org.junit.jupiter.api.Test
@@ -309,5 +438,14 @@ class SecurityConfigMockMvcTest {
                 : email.startsWith("receptionist") ? Role.RECEPTIONIST
                 : email.startsWith("doctor") ? Role.DOCTOR : Role.PATIENT;
         return User.builder().id(role.ordinal() + 1).name("Test User").email(email).role(role).build();
+    }
+
+    private void prepareDoctorRecordAppointment(Appointment appointment) {
+        when(userService.findByEmail("doctor@example.com"))
+                .thenReturn(Optional.of(User.builder().id(3).email("doctor@example.com").role(Role.DOCTOR).build()));
+        when(doctorService.findByUserId(3))
+                .thenReturn(Optional.of(Doctor.builder().id(20).specialization(Specialization.GENERAL).build()));
+        when(appointmentService.findById(77)).thenReturn(Optional.of(appointment));
+        when(medicalRecordService.findByAppointmentId(77)).thenReturn(Optional.empty());
     }
 }

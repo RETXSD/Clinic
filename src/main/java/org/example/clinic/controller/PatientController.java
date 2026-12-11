@@ -156,6 +156,8 @@ public class PatientController {
                     .notes(notes)
                     .build();
             paymentOrder = appointmentBookingService.book(appt, slotId, appointmentDate);
+        } catch (SecurityException | ResponseStatusException e) {
+            throw e;
         } catch (IllegalArgumentException | IllegalStateException e) {
             redirect.addFlashAttribute("errorMsg", e.getMessage());
             redirect.addAttribute("date", date);
@@ -169,6 +171,8 @@ public class PatientController {
 
         try {
             return "redirect:" + paymentOrderService.checkoutUrl(paymentOrder.getId(), user.getId());
+        } catch (SecurityException | ResponseStatusException e) {
+            throw e;
         } catch (Exception e) {
             log.error("Appointment was booked but checkout could not be started", e);
             redirect.addFlashAttribute("errorMsg", "Your appointment is saved, but payment could not be started. Retry it from Transactions.");
@@ -223,6 +227,8 @@ public class PatientController {
             try {
                 paymentOrderService.refreshStatus(payment, user.getId());
                 redirect.addFlashAttribute("successMsg", "Payment status checked with Midtrans.");
+            } catch (SecurityException | ResponseStatusException e) {
+                throw e;
             } catch (Exception e) {
                 redirect.addFlashAttribute("errorMsg", "Midtrans has not confirmed this payment yet. Use Refresh to check again shortly.");
             }
@@ -258,8 +264,11 @@ public class PatientController {
     public String checkout(@AuthenticationPrincipal UserDetails ud, @PathVariable Integer orderId, RedirectAttributes redirect) {
         try {
             return "redirect:" + paymentOrderService.checkoutUrl(orderId, currentUser(ud).getId());
+        } catch (SecurityException | ResponseStatusException e) {
+            throw e;
         } catch (Exception e) {
-            redirect.addFlashAttribute("errorMsg", e.getMessage());
+            redirect.addFlashAttribute("errorMsg",
+                    FlashMessages.userMessage(e, log, FlashMessages.GENERIC_FALLBACK));
             return "redirect:/patient/transactions";
         }
     }
@@ -269,8 +278,11 @@ public class PatientController {
         try {
             paymentOrderService.refreshStatus(orderId, currentUser(ud).getId());
             redirect.addFlashAttribute("successMsg", "Payment status updated.");
+        } catch (SecurityException | ResponseStatusException e) {
+            throw e;
         } catch (Exception e) {
-            redirect.addFlashAttribute("errorMsg", e.getMessage());
+            redirect.addFlashAttribute("errorMsg",
+                    FlashMessages.userMessage(e, log, FlashMessages.GENERIC_FALLBACK));
         }
         return "redirect:/patient/transactions";
     }
@@ -298,10 +310,13 @@ public class PatientController {
         try {
             userService.updateProfile(user.getId(), form.name(), form.email(), form.passwordOrNull());
             redirect.addFlashAttribute("successMsg", "Profile updated successfully.");
+        } catch (SecurityException | ResponseStatusException e) {
+            throw e;
         } catch (IllegalArgumentException | DataIntegrityViolationException e) {
             redirect.addFlashAttribute("errorMsg", "This email cannot be used for this account.");
         } catch (Exception e) {
-            redirect.addFlashAttribute("errorMsg", e.getMessage());
+            redirect.addFlashAttribute("errorMsg",
+                    FlashMessages.userMessage(e, log, FlashMessages.GENERIC_FALLBACK));
         }
         return "redirect:/patient/profile";
     }

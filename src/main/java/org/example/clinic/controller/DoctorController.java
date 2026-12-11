@@ -5,6 +5,8 @@ import org.example.clinic.entity.*;
 import org.example.clinic.service.*;
 import org.example.clinic.controller.form.UserFormErrors;
 import org.example.clinic.controller.form.UserProfileForm;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -25,6 +27,8 @@ import java.util.List;
 @Controller
 @RequestMapping("/doctor")
 public class DoctorController {
+    private static final Logger log = LoggerFactory.getLogger(DoctorController.class);
+
 
     private final UserService userService;
     private final DoctorService doctorService;
@@ -163,8 +167,11 @@ public class DoctorController {
             redirect.addFlashAttribute("successMsg", items.isEmpty()
                     ? "Medical record saved. No medicines were prescribed."
                     : "Medical record and prescription saved. The pharmacy will check stock and create an invoice.");
+        } catch (SecurityException | ResponseStatusException e) {
+            throw e;
         } catch (Exception e) {
-            redirect.addFlashAttribute("errorMsg", e.getMessage());
+            redirect.addFlashAttribute("errorMsg",
+                    FlashMessages.userMessage(e, log, FlashMessages.GENERIC_FALLBACK));
             return "redirect:/doctor/appointments/" + appointmentId + "/record";
         }
         return "redirect:/doctor/appointments";
@@ -205,10 +212,13 @@ public class DoctorController {
         try {
             userService.updateProfile(user.getId(), form.name(), form.email(), form.passwordOrNull());
             redirect.addFlashAttribute("successMsg", "Profile updated successfully.");
+        } catch (SecurityException | ResponseStatusException e) {
+            throw e;
         } catch (IllegalArgumentException | DataIntegrityViolationException e) {
             redirect.addFlashAttribute("errorMsg", "This email cannot be used for this account.");
         } catch (Exception e) {
-            redirect.addFlashAttribute("errorMsg", e.getMessage());
+            redirect.addFlashAttribute("errorMsg",
+                    FlashMessages.userMessage(e, log, FlashMessages.GENERIC_FALLBACK));
         }
         return "redirect:/doctor/profile";
     }

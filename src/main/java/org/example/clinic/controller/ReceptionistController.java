@@ -5,6 +5,8 @@ import org.example.clinic.entity.*;
 import org.example.clinic.service.*;
 import org.example.clinic.controller.form.UserFormErrors;
 import org.example.clinic.controller.form.UserProfileForm;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -26,6 +28,8 @@ import java.util.List;
 @Controller
 @RequestMapping("/receptionist")
 public class ReceptionistController {
+    private static final Logger log = LoggerFactory.getLogger(ReceptionistController.class);
+
 
     private final UserService userService;
     private final AppointmentService appointmentService;
@@ -240,8 +244,11 @@ public class ReceptionistController {
         try {
             paymentOrderService.createPrescriptionOrder(prescriptionId, currentUser(ud).getId());
             redirect.addFlashAttribute("successMsg", "Prescription invoice created and stock reserved until payment or invoice expiry.");
+        } catch (SecurityException | ResponseStatusException e) {
+            throw e;
         } catch (Exception e) {
-            redirect.addFlashAttribute("errorMsg", e.getMessage());
+            redirect.addFlashAttribute("errorMsg",
+                    FlashMessages.userMessage(e, log, FlashMessages.GENERIC_FALLBACK));
         }
         return "redirect:/receptionist/prescriptions";
     }
@@ -253,8 +260,11 @@ public class ReceptionistController {
         try {
             paymentOrderService.markPrescriptionHandedOver(prescriptionId, currentUser(ud).getId());
             redirect.addFlashAttribute("successMsg", "Medicine handed over and prescription marked as completed.");
+        } catch (SecurityException | ResponseStatusException e) {
+            throw e;
         } catch (Exception e) {
-            redirect.addFlashAttribute("errorMsg", e.getMessage());
+            redirect.addFlashAttribute("errorMsg",
+                    FlashMessages.userMessage(e, log, FlashMessages.GENERIC_FALLBACK));
         }
         return "redirect:/receptionist/prescriptions";
     }
@@ -293,10 +303,13 @@ public class ReceptionistController {
         try {
             userService.updateProfile(user.getId(), form.name(), form.email(), form.passwordOrNull());
             redirect.addFlashAttribute("successMsg", "Profile updated successfully.");
+        } catch (SecurityException | ResponseStatusException e) {
+            throw e;
         } catch (IllegalArgumentException | DataIntegrityViolationException e) {
             redirect.addFlashAttribute("errorMsg", "This email cannot be used for this account.");
         } catch (Exception e) {
-            redirect.addFlashAttribute("errorMsg", e.getMessage());
+            redirect.addFlashAttribute("errorMsg",
+                    FlashMessages.userMessage(e, log, FlashMessages.GENERIC_FALLBACK));
         }
         return "redirect:/receptionist/profile";
     }

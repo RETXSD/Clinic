@@ -7,6 +7,8 @@ import org.example.clinic.entity.User;
 import org.example.clinic.service.ClinicOfferingService;
 import org.example.clinic.service.NotificationService;
 import org.example.clinic.service.UserService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.http.HttpStatus;
@@ -22,6 +24,8 @@ import java.util.List;
 @Controller
 @RequestMapping("/admin/services")
 public class ClinicOfferingController {
+    private static final Logger log = LoggerFactory.getLogger(ClinicOfferingController.class);
+
     private final ClinicOfferingService offeringService;
     private final UserService userService;
     private final NotificationService notificationService;
@@ -85,8 +89,11 @@ public class ClinicOfferingController {
             offering.setDurationMinutes(durationMinutes);
             offeringService.update(offering);
             redirect.addFlashAttribute("successMsg", "Service updated. Existing appointments keep their saved service and price.");
+        } catch (SecurityException | ResponseStatusException ex) {
+            throw ex;
         } catch (Exception ex) {
-            redirect.addFlashAttribute("errorMsg", ex.getMessage());
+            redirect.addFlashAttribute("errorMsg",
+                    FlashMessages.userMessage(ex, log, FlashMessages.GENERIC_FALLBACK));
         }
         return "redirect:/admin/services";
     }
@@ -106,8 +113,11 @@ public class ClinicOfferingController {
                     .specialization(spec).description(description).price(price.setScale(0))
                     .durationMinutes(durationMinutes).active(true).build());
             redirect.addFlashAttribute("successMsg", "Service offering created.");
+        } catch (SecurityException | ResponseStatusException ex) {
+            throw ex;
         } catch (Exception ex) {
-            redirect.addFlashAttribute("errorMsg", ex.getMessage());
+            redirect.addFlashAttribute("errorMsg",
+                    FlashMessages.userMessage(ex, log, FlashMessages.GENERIC_FALLBACK));
         }
         return "redirect:/admin/services";
     }
@@ -120,8 +130,11 @@ public class ClinicOfferingController {
             offering.setPrice(price.setScale(0));
             offeringService.update(offering);
             redirect.addFlashAttribute("successMsg", "Service price updated. Existing appointments keep their price snapshot.");
+        } catch (SecurityException | ResponseStatusException ex) {
+            throw ex;
         } catch (Exception ex) {
-            redirect.addFlashAttribute("errorMsg", ex.getMessage());
+            redirect.addFlashAttribute("errorMsg",
+                    FlashMessages.userMessage(ex, log, FlashMessages.GENERIC_FALLBACK));
         }
         return "redirect:/admin/services";
     }

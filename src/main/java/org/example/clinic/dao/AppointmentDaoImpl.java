@@ -196,6 +196,15 @@ public class AppointmentDaoImpl implements AppointmentDao {
     }
 
     @Override
+    public long countUpcomingByDoctorId(Integer doctorId, LocalDate fromDate) {
+        Long count = jdbc.queryForObject("SELECT COUNT(*) FROM appointments "
+                        + "WHERE doctor_id=? AND date>=? AND status NOT IN (?, ?)",
+                Long.class, doctorId, Date.valueOf(fromDate),
+                AppointmentStatus.CANCELLED.name(), AppointmentStatus.DONE.name());
+        return count == null ? 0 : count;
+    }
+
+    @Override
     public Map<ScheduleDateKey, Long> countNonCancelledByScheduleAndDate(
             Collection<Integer> scheduleIds, LocalDate fromDate, LocalDate toDate) {
         if (scheduleIds == null || scheduleIds.isEmpty()) return Map.of();

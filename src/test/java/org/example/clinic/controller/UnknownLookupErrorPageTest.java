@@ -1,5 +1,6 @@
 package org.example.clinic.controller;
 
+import org.example.clinic.config.ClinicTime;
 import org.example.clinic.entity.User;
 import org.example.clinic.service.AppointmentService;
 import org.example.clinic.service.ClinicOfferingService;
@@ -35,6 +36,8 @@ class UnknownLookupErrorPageTest {
 
     @MockBean
     private UserService userService;
+    @MockBean
+    private ClinicTime clinicTime;
     @MockBean
     private ClinicOfferingService clinicOfferingService;
     @MockBean

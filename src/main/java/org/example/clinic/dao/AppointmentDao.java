@@ -15,6 +15,7 @@ public interface AppointmentDao extends GenericDao<Appointment, Integer> {
     List<Appointment> findByDoctorId(Integer doctorId);
     List<Appointment> findByStatus(AppointmentStatus status);
     List<Appointment> findByDateAndDoctorId(LocalDate date, Integer doctorId);
+    long countUpcomingByDoctorId(Integer doctorId, LocalDate fromDate);
     Map<ScheduleDateKey, Long> countNonCancelledByScheduleAndDate(
             java.util.Collection<Integer> scheduleIds, LocalDate fromDate, LocalDate toDate);
     boolean existsNonCancelledForPatientScheduleDate(Integer patientId, Integer scheduleId, LocalDate date);

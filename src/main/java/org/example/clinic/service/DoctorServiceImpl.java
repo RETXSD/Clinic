@@ -19,11 +19,14 @@ public class DoctorServiceImpl implements DoctorService {
 
     private final DoctorDao doctorDao;
     private final DoctorScheduleDao scheduleDao;
+    private final AppointmentService appointmentService;
     private final ClinicTime clinicTime;
 
-    public DoctorServiceImpl(DoctorDao doctorDao, DoctorScheduleDao scheduleDao, ClinicTime clinicTime) {
+    public DoctorServiceImpl(DoctorDao doctorDao, DoctorScheduleDao scheduleDao,
+                             AppointmentService appointmentService, ClinicTime clinicTime) {
         this.doctorDao = doctorDao;
         this.scheduleDao = scheduleDao;
+        this.appointmentService = appointmentService;
         this.clinicTime = clinicTime;
     }
 
@@ -40,6 +43,12 @@ public class DoctorServiceImpl implements DoctorService {
 
     @Override
     public void deleteById(Integer id) {
+        if (doctorDao.findById(id).isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        }
+        if (appointmentService.countUpcomingByDoctorId(id, clinicTime.today()) > 0) {
+            throw new IllegalStateException("This doctor has upcoming appointments. Deactivate the doctor instead, or cancel the appointments first.");
+        }
         doctorDao.deleteById(id);
     }
 

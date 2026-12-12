@@ -116,6 +116,11 @@ public class AppointmentServiceImpl implements AppointmentService {
     }
 
     @Override
+    public long countUpcomingByDoctorId(Integer doctorId, LocalDate fromDate) {
+        return appointmentDao.countUpcomingByDoctorId(doctorId, fromDate);
+    }
+
+    @Override
     public Map<ScheduleDateKey, Long> countNonCancelledByScheduleAndDate(
             Collection<Integer> scheduleIds, LocalDate fromDate, LocalDate toDate) {
         return appointmentDao.countNonCancelledByScheduleAndDate(scheduleIds, fromDate, toDate);

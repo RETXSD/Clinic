@@ -171,6 +171,30 @@ class AdminDoctorScheduleControllerTest {
     }
 
     @Test
+    void deleteDoctorFlashesTheUpcomingAppointmentsMessage() throws Exception {
+        doThrow(new IllegalStateException("This doctor has upcoming appointments. Deactivate the doctor instead, or cancel the appointments first."))
+                .when(doctorService).deleteById(DOCTOR_ID);
+
+        mockMvc.perform(post("/admin/doctors/" + DOCTOR_ID + "/delete").with(admin()).with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/admin/doctors"))
+                .andExpect(flash().attribute("errorMsg",
+                        "This doctor has upcoming appointments. Deactivate the doctor instead, or cancel the appointments first."));
+
+        verify(doctorService).deleteById(DOCTOR_ID);
+    }
+
+    @Test
+    void deleteUnknownDoctorRendersNotFoundView() throws Exception {
+        doThrow(new ResponseStatusException(HttpStatus.NOT_FOUND))
+                .when(doctorService).deleteById(999);
+
+        mockMvc.perform(post("/admin/doctors/999/delete").with(admin()).with(csrf()))
+                .andExpect(status().isNotFound())
+                .andExpect(view().name("error/404"));
+    }
+
+    @Test
     void forgedScheduleDeleteReturnsNotFoundView() throws Exception {
         doThrow(new ResponseStatusException(HttpStatus.NOT_FOUND))
                 .when(doctorService).deleteSchedule(DOCTOR_ID, 27);

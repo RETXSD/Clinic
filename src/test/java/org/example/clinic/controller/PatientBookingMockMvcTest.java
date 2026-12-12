@@ -1,5 +1,6 @@
 package org.example.clinic.controller;
 
+import org.example.clinic.config.ClinicTime;
 import org.example.clinic.config.SecurityConfig;
 import org.example.clinic.entity.Appointment;
 import org.example.clinic.entity.AppointmentType;
@@ -65,6 +66,7 @@ class PatientBookingMockMvcTest {
     @MockBean private ClinicUserDetailsService clinicUserDetailsService;
     @MockBean private LoginAttemptService loginAttemptService;
     @MockBean private UserService userService;
+    @MockBean private ClinicTime clinicTime;
     @MockBean private AppointmentService appointmentService;
     @MockBean private DoctorService doctorService;
     @MockBean private MedicalRecordService medicalRecordService;

@@ -1,6 +1,7 @@
 package org.example.clinic.controller;
 
 import jakarta.validation.Valid;
+import org.example.clinic.config.ClinicTime;
 import org.example.clinic.entity.*;
 import org.example.clinic.service.*;
 import org.example.clinic.controller.form.UserFormErrors;
@@ -31,6 +32,7 @@ public class DoctorController {
 
 
     private final UserService userService;
+    private final ClinicTime clinicTime;
     private final DoctorService doctorService;
     private final AppointmentService appointmentService;
     private final MedicalRecordService medicalRecordService;
@@ -38,12 +40,14 @@ public class DoctorController {
     private final NotificationService notificationService;
 
     public DoctorController(UserService userService,
+                            ClinicTime clinicTime,
                             DoctorService doctorService,
                             AppointmentService appointmentService,
                             MedicalRecordService medicalRecordService,
                             MedicineService medicineService,
                             NotificationService notificationService) {
         this.userService = userService;
+        this.clinicTime = clinicTime;
         this.doctorService = doctorService;
         this.appointmentService = appointmentService;
         this.medicalRecordService = medicalRecordService;
@@ -60,10 +64,11 @@ public class DoctorController {
     public String dashboard(@AuthenticationPrincipal UserDetails ud, Model model) {
         User user = currentUser(ud);
         Doctor doctor = doctorService.findByUserId(user.getId()).orElse(null);
+        LocalDate today = clinicTime.today();
 
         List<Appointment> todaysAppointments = doctor != null
                 ? appointmentService.findByDoctorId(doctor.getId()).stream()
-                    .filter(a -> a.getDate().equals(LocalDate.now()))
+                    .filter(a -> a.getDate().equals(today))
                     .toList()
                 : List.of();
         long awaitingConsultationCount = todaysAppointments.stream()
@@ -89,7 +94,7 @@ public class DoctorController {
                                Model model) {
         User user = currentUser(ud);
         Doctor doctor = doctorService.findByUserId(user.getId()).orElse(null);
-        LocalDate queryDate = date != null ? LocalDate.parse(date) : LocalDate.now();
+        LocalDate queryDate = date != null ? LocalDate.parse(date) : clinicTime.today();
 
         List<Appointment> appointments = doctor != null
                 ? appointmentService.findByDoctorId(doctor.getId()).stream()

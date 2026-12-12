@@ -1,6 +1,7 @@
 package org.example.clinic.controller;
 
 import org.example.clinic.config.SecurityConfig;
+import org.example.clinic.config.ClinicTime;
 import org.example.clinic.entity.Appointment;
 import org.example.clinic.entity.AppointmentStatus;
 import org.example.clinic.entity.Doctor;
@@ -28,14 +29,21 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.util.List;
 import java.util.Optional;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.stream.Stream;
 
 import static org.mockito.ArgumentMatchers.any;
@@ -51,6 +59,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.flash;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.model;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.forwardedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrlPattern;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
@@ -69,8 +78,10 @@ import static org.mockito.Mockito.doThrow;
         },
         properties = {"spring.security.user.name=test", "spring.security.user.password=test"}
 )
-@Import({SecurityConfig.class, GlobalExceptionHandler.class})
+@Import({SecurityConfig.class, GlobalExceptionHandler.class, ClinicTime.class,
+        SecurityConfigMockMvcTest.FixedClinicClock.class})
 class SecurityConfigMockMvcTest {
+    private static final LocalDate CLINIC_TODAY = LocalDate.of(2026, 12, 13);
 
     @Autowired
     private MockMvc mockMvc;
@@ -124,6 +135,49 @@ class SecurityConfigMockMvcTest {
         lenient().when(medicineService.findAll()).thenReturn(List.of());
         lenient().when(medicineService.findLowStock(10)).thenReturn(List.of());
         lenient().when(notificationService.countUnread(anyInt())).thenReturn(0);
+    }
+
+    @org.junit.jupiter.api.Test
+    void doctorDashboardAndAppointmentsUseClinicToday() throws Exception {
+        Appointment yesterday = Appointment.builder().id(1).date(CLINIC_TODAY.minusDays(1))
+                .status(AppointmentStatus.CONFIRMED).build();
+        Appointment todayConfirmed = Appointment.builder().id(2).date(CLINIC_TODAY)
+                .status(AppointmentStatus.CONFIRMED).build();
+        Appointment tomorrow = Appointment.builder().id(3).date(CLINIC_TODAY.plusDays(1))
+                .status(AppointmentStatus.CONFIRMED).build();
+        when(appointmentService.findByDoctorId(20)).thenReturn(List.of(yesterday, todayConfirmed, tomorrow));
+
+        mockMvc.perform(get("/doctor/dashboard").with(user("doctor@example.com").roles("DOCTOR")))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute("todaysAppointments", List.of(todayConfirmed)));
+
+        mockMvc.perform(get("/doctor/appointments").with(user("doctor@example.com").roles("DOCTOR")))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute("queryDate", CLINIC_TODAY))
+                .andExpect(model().attribute("appointments", List.of(todayConfirmed)));
+    }
+
+    @org.junit.jupiter.api.Test
+    void receptionistDefaultAppointmentDateUsesClinicToday() throws Exception {
+        mockMvc.perform(get("/receptionist/appointments")
+                        .with(user("receptionist@example.com").roles("RECEPTIONIST")))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute("queryDate", CLINIC_TODAY));
+    }
+
+    @org.junit.jupiter.api.Test
+    void patientUpcomingFilterUsesClinicToday() throws Exception {
+        when(appointmentService.findByPatientId(3)).thenReturn(List.of(
+                Appointment.builder().id(1).date(CLINIC_TODAY.minusDays(1))
+                        .status(AppointmentStatus.CONFIRMED).build(),
+                Appointment.builder().id(2).date(CLINIC_TODAY)
+                        .status(AppointmentStatus.CONFIRMED).build(),
+                Appointment.builder().id(3).date(CLINIC_TODAY.plusDays(1))
+                        .status(AppointmentStatus.CONFIRMED).build()));
+
+        mockMvc.perform(get("/patient/dashboard").with(user("patient@example.com").roles("PATIENT")))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute("upcomingCount", 2L));
     }
 
     @org.junit.jupiter.api.Test
@@ -399,5 +453,14 @@ class SecurityConfigMockMvcTest {
                 .thenReturn(Optional.of(Doctor.builder().id(20).specialization(Specialization.GENERAL).build()));
         when(appointmentService.findById(77)).thenReturn(Optional.of(appointment));
         when(medicalRecordService.findByAppointmentId(77)).thenReturn(Optional.empty());
+    }
+
+    @TestConfiguration(proxyBeanMethods = false)
+    static class FixedClinicClock {
+        @Bean
+        @Primary
+        Clock fixedClock() {
+            return Clock.fixed(Instant.parse("2026-12-12T17:30:00Z"), ZoneOffset.UTC);
+        }
     }
 }

@@ -302,8 +302,15 @@ public class AdminController {
 
     @PostMapping("/doctors/{id}/delete")
     public String deleteDoctor(@PathVariable Integer id, RedirectAttributes redirect) {
-        doctorService.deleteById(id);
-        redirect.addFlashAttribute("successMsg", "Doctor removed.");
+        try {
+            doctorService.deleteById(id);
+            redirect.addFlashAttribute("successMsg", "Doctor removed.");
+        } catch (SecurityException | ResponseStatusException e) {
+            throw e;
+        } catch (Exception e) {
+            redirect.addFlashAttribute("errorMsg",
+                    FlashMessages.userMessage(e, log, FlashMessages.GENERIC_FALLBACK));
+        }
         return "redirect:/admin/doctors";
     }
 

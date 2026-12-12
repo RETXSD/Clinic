@@ -1,5 +1,6 @@
 package org.example.clinic.controller;
 
+import org.example.clinic.config.ClinicTime;
 import org.example.clinic.entity.User;
 import org.example.clinic.service.AppointmentBookingService;
 import org.example.clinic.service.BookableSlotService;
@@ -52,6 +53,8 @@ class UserInputValidationTest {
 
     @MockBean
     private UserService userService;
+    @MockBean
+    private ClinicTime clinicTime;
     @MockBean
     private AppointmentService appointmentService;
     @MockBean

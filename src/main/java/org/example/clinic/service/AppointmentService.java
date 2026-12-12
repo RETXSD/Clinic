@@ -22,6 +22,7 @@ public interface AppointmentService {
     List<Appointment> findByPatientId(Integer patientId);
     List<Appointment> findByDoctorId(Integer doctorId);
     List<Appointment> findByDateAndDoctorId(LocalDate date, Integer doctorId);
+    long countUpcomingByDoctorId(Integer doctorId, LocalDate fromDate);
     Map<ScheduleDateKey, Long> countNonCancelledByScheduleAndDate(
             Collection<Integer> scheduleIds, LocalDate fromDate, LocalDate toDate);
     boolean hasNonCancelledPatientScheduleDate(Integer patientId, Integer scheduleId, LocalDate date);

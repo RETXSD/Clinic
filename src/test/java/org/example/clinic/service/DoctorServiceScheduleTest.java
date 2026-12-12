@@ -6,6 +6,7 @@ import org.example.clinic.config.ClinicTime;
 import org.example.clinic.entity.DayOfWeek;
 import org.example.clinic.entity.Doctor;
 import org.example.clinic.entity.DoctorSchedule;
+import org.example.clinic.service.AppointmentService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -41,9 +42,49 @@ class DoctorServiceScheduleTest {
     @Mock
     private DoctorScheduleDao scheduleDao;
     @Mock
+    private AppointmentService appointmentService;
+    @Mock
     private ClinicTime clinicTime;
     @InjectMocks
     private DoctorServiceImpl doctorService;
+
+    @Test
+    void deletingDoctorWithUpcomingConfirmedAppointmentsIsRejected() {
+        when(doctorDao.findById(DOCTOR_ID)).thenReturn(Optional.of(Doctor.builder().id(DOCTOR_ID).build()));
+        when(clinicTime.today()).thenReturn(TODAY);
+        when(appointmentService.countUpcomingByDoctorId(DOCTOR_ID, TODAY)).thenReturn(1L);
+
+        assertThatThrownBy(() -> doctorService.deleteById(DOCTOR_ID))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("This doctor has upcoming appointments. Deactivate the doctor instead, or cancel the appointments first.");
+
+        verify(appointmentService).countUpcomingByDoctorId(DOCTOR_ID, TODAY);
+        verify(doctorDao, never()).deleteById(DOCTOR_ID);
+    }
+
+    @Test
+    void deletingDoctorIsAllowedWhenOnlyCancelledDoneOrPastAppointmentsExist() {
+        when(doctorDao.findById(DOCTOR_ID)).thenReturn(Optional.of(Doctor.builder().id(DOCTOR_ID).build()));
+        when(clinicTime.today()).thenReturn(TODAY);
+        when(appointmentService.countUpcomingByDoctorId(DOCTOR_ID, TODAY)).thenReturn(0L);
+
+        doctorService.deleteById(DOCTOR_ID);
+
+        verify(appointmentService).countUpcomingByDoctorId(DOCTOR_ID, TODAY);
+        verify(doctorDao).deleteById(DOCTOR_ID);
+    }
+
+    @Test
+    void deletingUnknownDoctorReturnsNotFound() {
+        when(doctorDao.findById(DOCTOR_ID)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> doctorService.deleteById(DOCTOR_ID))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        exception -> assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
+
+        verify(appointmentService, never()).countUpcomingByDoctorId(any(), any());
+        verify(doctorDao, never()).deleteById(DOCTOR_ID);
+    }
 
     @Test
     void acceptsAdjacentScheduleRanges() {

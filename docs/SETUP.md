@@ -18,6 +18,8 @@ The default configuration requires `DB_USERNAME` and `DB_PASSWORD` to be supplie
 
 Clinic-local dates and times use the `clinic.timezone` property, which defaults to `Asia/Jakarta`. Set `CLINIC_TIMEZONE` to override it.
 
+On Docker or cloud hosts the JVM time zone may be UTC, so clinic-day logic uses `clinic.timezone`; the database server time zone does not affect these date checks because dates are passed as query parameters.
+
 Patient booking availability is shown for the next 14 days by default. Configure `clinic.booking.horizon-days` or `CLINIC_BOOKING_HORIZON_DAYS` to change the inclusive booking window.
 
 ## Request abuse protection

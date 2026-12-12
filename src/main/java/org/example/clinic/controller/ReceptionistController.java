@@ -1,6 +1,7 @@
 package org.example.clinic.controller;
 
 import jakarta.validation.Valid;
+import org.example.clinic.config.ClinicTime;
 import org.example.clinic.entity.*;
 import org.example.clinic.service.*;
 import org.example.clinic.controller.form.UserFormErrors;
@@ -32,6 +33,7 @@ public class ReceptionistController {
 
 
     private final UserService userService;
+    private final ClinicTime clinicTime;
     private final AppointmentService appointmentService;
     private final QueueService queueService;
     private final MedicalRecordService medicalRecordService;
@@ -41,6 +43,7 @@ public class ReceptionistController {
     private final PaymentOrderService paymentOrderService;
 
     public ReceptionistController(UserService userService,
+                                  ClinicTime clinicTime,
                                   AppointmentService appointmentService,
                                   QueueService queueService,
                                   MedicalRecordService medicalRecordService,
@@ -49,6 +52,7 @@ public class ReceptionistController {
                                   NotificationService notificationService,
                                   PaymentOrderService paymentOrderService) {
         this.userService = userService;
+        this.clinicTime = clinicTime;
         this.appointmentService = appointmentService;
         this.queueService = queueService;
         this.medicalRecordService = medicalRecordService;
@@ -74,11 +78,12 @@ public class ReceptionistController {
     @GetMapping("/dashboard")
     public String dashboard(@AuthenticationPrincipal UserDetails ud, Model model) {
         User user = currentUser(ud);
+        LocalDate today = clinicTime.today();
         List<Appointment> pending    = appointmentService.findByStatus(AppointmentStatus.PENDING);
         List<Appointment> confirmedToday = appointmentService.findByStatus(AppointmentStatus.CONFIRMED).stream()
-                .filter(a -> a.getDate().equals(LocalDate.now())).toList();
+                .filter(a -> a.getDate().equals(today)).toList();
         List<Appointment> completedToday = appointmentService.findByStatus(AppointmentStatus.DONE).stream()
-                .filter(a -> a.getDate().equals(LocalDate.now())).toList();
+                .filter(a -> a.getDate().equals(today)).toList();
         List<Appointment> todayConsultations = java.util.stream.Stream
                 .concat(confirmedToday.stream(), completedToday.stream())
                 .sorted(java.util.Comparator.comparing(Appointment::getTime))
@@ -101,7 +106,7 @@ public class ReceptionistController {
     public String appointments(@RequestParam(required = false) String date,
                                @AuthenticationPrincipal UserDetails ud, Model model) {
         User user = currentUser(ud);
-        LocalDate queryDate = date != null ? LocalDate.parse(date) : LocalDate.now();
+        LocalDate queryDate = date != null ? LocalDate.parse(date) : clinicTime.today();
         List<Doctor> doctors = doctorService.findAllActive();
         List<Appointment> appointments = appointmentService.findAll();
         List<Appointment> appointmentsOnDate = appointments.stream()
@@ -142,7 +147,7 @@ public class ReceptionistController {
                                      @AuthenticationPrincipal UserDetails ud,
                                      Model model) {
         User user = currentUser(ud);
-        LocalDate queryDate = date != null ? LocalDate.parse(date) : LocalDate.now();
+        LocalDate queryDate = date != null ? LocalDate.parse(date) : clinicTime.today();
         Doctor doctor = doctorService.findById(doctorId)
                 .filter(Doctor::isActive)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
@@ -178,7 +183,7 @@ public class ReceptionistController {
                         @RequestParam(required = false) String date,
                         Model model) {
         User user = currentUser(ud);
-        LocalDate queryDate = date != null ? LocalDate.parse(date) : LocalDate.now();
+        LocalDate queryDate = date != null ? LocalDate.parse(date) : clinicTime.today();
         List<Doctor> doctors = doctorService.findAllActive();
 
         List<Queue> queueList = doctorId != null

@@ -1,6 +1,7 @@
 package org.example.clinic.controller;
 
 import jakarta.validation.Valid;
+import org.example.clinic.config.ClinicTime;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.example.clinic.entity.*;
@@ -33,6 +34,7 @@ public class PatientController {
     private static final Logger log = LoggerFactory.getLogger(PatientController.class);
 
     private final UserService userService;
+    private final ClinicTime clinicTime;
     private final AppointmentService appointmentService;
     private final DoctorService doctorService;
     private final MedicalRecordService medicalRecordService;
@@ -45,6 +47,7 @@ public class PatientController {
     private final BookableSlotService bookableSlotService;
 
     public PatientController(UserService userService,
+                             ClinicTime clinicTime,
                              AppointmentService appointmentService,
                              DoctorService doctorService,
                              MedicalRecordService medicalRecordService,
@@ -56,6 +59,7 @@ public class PatientController {
                              AppointmentBookingService appointmentBookingService,
                              BookableSlotService bookableSlotService) {
         this.userService = userService;
+        this.clinicTime = clinicTime;
         this.appointmentService = appointmentService;
         this.doctorService = doctorService;
         this.medicalRecordService = medicalRecordService;
@@ -88,12 +92,13 @@ public class PatientController {
         User user = currentUser(ud);
         List<Appointment> appointments = appointmentService.findByPatientId(user.getId());
         int unread = notificationService.countUnread(user.getId());
+        LocalDate today = clinicTime.today();
 
         model.addAttribute("user", user);
         model.addAttribute("appointments", appointments);
         model.addAttribute("unreadCount", unread);
         model.addAttribute("upcomingCount", appointments.stream()
-                .filter(a -> a.getStatus() == AppointmentStatus.CONFIRMED && a.getDate().isAfter(LocalDate.now().minusDays(1)))
+                .filter(a -> a.getStatus() == AppointmentStatus.CONFIRMED && a.getDate().isAfter(today.minusDays(1)))
                 .count());
         return "patient/dashboard";
     }

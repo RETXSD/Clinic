@@ -40,6 +40,11 @@ clinic:
       per-minute: ${CLINIC_CHAT_RATE_LIMIT_PER_MINUTE:10}
   booking:
     horizon-days: ${CLINIC_BOOKING_HORIZON_DAYS:14}
+    # Maximum outstanding unpaid appointment bookings per patient.
+    max-unpaid-per-patient: ${CLINIC_BOOKING_MAX_UNPAID_PER_PATIENT:2}
+  payments:
+    # Shared expiry used by Midtrans Snap and unpaid-order cleanup, in minutes.
+    expiry-minutes: ${CLINIC_PAYMENTS_EXPIRY_MINUTES:60}
 
 deepseek:
   api-key: ${DEEPSEEK_API_KEY:}

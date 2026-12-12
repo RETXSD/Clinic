@@ -137,6 +137,11 @@ public class AppointmentServiceImpl implements AppointmentService {
     }
 
     @Override
+    public long countAwaitingPaymentByPatient(Integer patientId) {
+        return appointmentDao.countAwaitingPaymentByPatient(patientId);
+    }
+
+    @Override
     public List<Appointment> findByStatus(AppointmentStatus status) {
         return appointmentDao.findByStatus(status);
     }

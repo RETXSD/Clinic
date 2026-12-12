@@ -20,6 +20,7 @@ public interface AppointmentDao extends GenericDao<Appointment, Integer> {
             java.util.Collection<Integer> scheduleIds, LocalDate fromDate, LocalDate toDate);
     boolean existsNonCancelledForPatientScheduleDate(Integer patientId, Integer scheduleId, LocalDate date);
     long countNonCancelledForScheduleDate(Integer scheduleId, LocalDate date);
+    long countAwaitingPaymentByPatient(Integer patientId);
     List<Appointment> findAll();
     void updateStatus(Integer id, AppointmentStatus status);
 }

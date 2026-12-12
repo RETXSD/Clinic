@@ -1,6 +1,7 @@
 package org.example.clinic.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import org.example.clinic.config.PaymentExpirySettings;
 import org.example.clinic.entity.PaymentOrder;
 import org.example.clinic.entity.PaymentOrderItem;
 import org.springframework.beans.factory.annotation.Value;
@@ -25,13 +26,16 @@ public class MidtransGateway {
     private final RestClient statusClient;
     private final String serverKey;
     private final String publicUrl;
+    private final PaymentExpirySettings expirySettings;
 
     public MidtransGateway(RestClient.Builder builder,
                            @Value("${midtrans.server-key:}") String serverKey,
                            @Value("${midtrans.mode:sandbox}") String mode,
-                           @Value("${midtrans.public-url:http://localhost:8081}") String publicUrl) {
+                           @Value("${midtrans.public-url:http://localhost:8081}") String publicUrl,
+                           PaymentExpirySettings expirySettings) {
         this.serverKey = serverKey == null ? "" : serverKey.trim();
         this.publicUrl = publicUrl.replaceAll("/$", "");
+        this.expirySettings = expirySettings;
         boolean production = "production".equalsIgnoreCase(mode);
         String snapBase = production ? "https://app.midtrans.com" : "https://app.sandbox.midtrans.com";
         String apiBase = production ? "https://api.midtrans.com" : "https://api.sandbox.midtrans.com";
@@ -70,7 +74,7 @@ public class MidtransGateway {
         payload.put("item_details", itemDetails);
         if (!customer.isEmpty()) payload.put("customer_details", customer);
         payload.put("callbacks", Map.of("finish", publicUrl + "/patient/transactions?payment=" + order.getId()));
-        payload.put("expiry", Map.of("unit", "hour", "duration", 24));
+        payload.put("expiry", expiryPayload());
 
         try {
             JsonNode response = snapClient.post()
@@ -124,6 +128,10 @@ public class MidtransGateway {
 
     public record SnapResult(String token, String redirectUrl) {}
     public record PaymentAttemptContext(String gatewayOrderId) {}
+
+    Map<String, Object> expiryPayload() {
+        return Map.of("unit", "minute", "duration", expirySettings.minutes());
+    }
 
     private String basicAuthorization() {
         String credentials = Base64.getEncoder().encodeToString((serverKey + ":").getBytes(StandardCharsets.UTF_8));

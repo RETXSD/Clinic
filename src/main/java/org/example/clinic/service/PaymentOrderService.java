@@ -1,6 +1,7 @@
 package org.example.clinic.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import org.example.clinic.config.PaymentExpirySettings;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.example.clinic.dao.*;
@@ -9,7 +10,6 @@ import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -29,6 +29,7 @@ public class PaymentOrderService {
     private final UserService userService;
     private final QueueService queueService;
     private final MidtransGateway midtrans;
+    private final PaymentExpirySettings expirySettings;
 
     public PaymentOrderService(PaymentOrderDao orderDao,
                                AppointmentService appointmentService,
@@ -38,7 +39,8 @@ public class PaymentOrderService {
                                MedicineDao medicineDao,
                                UserService userService,
                                QueueService queueService,
-                               MidtransGateway midtrans) {
+                               MidtransGateway midtrans,
+                               PaymentExpirySettings expirySettings) {
         this.orderDao = orderDao;
         this.appointmentService = appointmentService;
         this.medicalRecordDao = medicalRecordDao;
@@ -48,6 +50,7 @@ public class PaymentOrderService {
         this.userService = userService;
         this.queueService = queueService;
         this.midtrans = midtrans;
+        this.expirySettings = expirySettings;
     }
 
     public boolean isConfigured() { return midtrans.isConfigured(); }
@@ -55,13 +58,11 @@ public class PaymentOrderService {
     @Scheduled(fixedDelayString = "${clinic.payments.reservation-cleanup-ms:900000}")
     @Transactional
     public void cleanupExpiredUnpaidOrders() {
-        LocalDateTime cutoff = LocalDateTime.now().minusHours(24);
-        for (PaymentOrder candidate : orderDao.findAll()) {
-            if (candidate.getStatus() != CommerceOrderStatus.UNPAID
-                    || candidate.getCreatedAt() == null || candidate.getCreatedAt().isAfter(cutoff)) continue;
-            PaymentOrder order = orderDao.lockById(candidate.getId()).orElse(null);
+        int expiryMinutes = expirySettings.minutes();
+        for (Integer candidateId : orderDao.findUnpaidOrderIdsOlderThan(expiryMinutes)) {
+            PaymentOrder order = orderDao.lockById(candidateId).orElse(null);
             if (order == null || order.getStatus() != CommerceOrderStatus.UNPAID
-                    || order.getCreatedAt() == null || order.getCreatedAt().isAfter(cutoff)
+                    || !orderDao.isOrderOlderThan(order.getId(), expiryMinutes)
                     ) continue;
 
             PaymentAttempt latestAttempt = orderDao.findLatestAttempt(order.getId()).orElse(null);
@@ -76,7 +77,8 @@ public class PaymentOrderService {
                     cancelUnpaidAppointmentOrder(order);
                     continue;
                 }
-                if (latestAttempt.getCreatedAt() != null && latestAttempt.getCreatedAt().isAfter(cutoff)) continue;
+                if (latestAttempt.getCreatedAt() != null
+                        && !orderDao.isLatestAttemptOlderThan(order.getId(), expiryMinutes)) continue;
                 if (latestAttempt.getStatus() == PaymentAttemptStatus.PENDING) {
                     if (!midtrans.isConfigured()) continue;
                     try {

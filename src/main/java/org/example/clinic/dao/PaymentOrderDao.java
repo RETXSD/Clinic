@@ -19,6 +19,9 @@ public interface PaymentOrderDao {
     Optional<PaymentOrder> findByGatewayOrderId(String gatewayOrderId);
     List<PaymentOrder> findByPatientId(Integer patientId);
     List<PaymentOrder> findAll();
+    List<Integer> findUnpaidOrderIdsOlderThan(int minutes);
+    boolean isOrderOlderThan(Integer orderId, int minutes);
+    boolean isLatestAttemptOlderThan(Integer orderId, int minutes);
     Optional<PaymentOrder> findByReference(String type, Integer referenceId);
     List<PaymentOrderItem> findItems(Integer orderId);
     Optional<PaymentAttempt> findLatestAttempt(Integer orderId);

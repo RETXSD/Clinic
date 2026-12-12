@@ -53,7 +53,7 @@ class AppointmentBookingServiceTest {
         ClinicTime clinicTime = new ClinicTime(
                 Clock.fixed(Instant.parse("2026-12-14T02:00:00Z"), ZoneId.of("UTC")), "Asia/Jakarta");
         bookingService = new AppointmentBookingService(scheduleDao, appointmentService, doctorService,
-                paymentOrderService, clinicTime, 14);
+                paymentOrderService, clinicTime, 14, 2);
     }
 
     @Test
@@ -164,12 +164,44 @@ class AppointmentBookingServiceTest {
     }
 
     @Test
+    void thirdUnpaidBookingIsRejectedBeforeCheckingScheduleCapacity() {
+        stubSchedule(schedule(DayOfWeek.TUESDAY, START, END));
+        when(doctorService.findById(DOCTOR_ID)).thenReturn(Optional.of(doctor(true, Specialization.GENERAL)));
+        when(appointmentService.hasNonCancelledPatientScheduleDate(PATIENT_ID, SCHEDULE_ID, TOMORROW)).thenReturn(false);
+        when(appointmentService.countAwaitingPaymentByPatient(PATIENT_ID)).thenReturn(2L);
+
+        assertThatThrownBy(() -> bookingService.book(appointment(), SCHEDULE_ID, TOMORROW))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("You have unpaid bookings. Please complete the payment or wait for them to expire before booking more.");
+
+        verify(appointmentService).countAwaitingPaymentByPatient(PATIENT_ID);
+        verify(appointmentService, never()).countNonCancelledForScheduleDate(SCHEDULE_ID, TOMORROW);
+        verify(appointmentService, never()).bookAwaitingPayment(any());
+    }
+
+    @Test
+    void paidAndCancelledEarlierBookingsDoNotCountAgainstUnpaidLimit() {
+        stubSchedule(schedule(DayOfWeek.TUESDAY, START, END));
+        when(doctorService.findById(DOCTOR_ID)).thenReturn(Optional.of(doctor(true, Specialization.GENERAL)));
+        when(appointmentService.hasNonCancelledPatientScheduleDate(PATIENT_ID, SCHEDULE_ID, TOMORROW)).thenReturn(false);
+        when(appointmentService.countAwaitingPaymentByPatient(PATIENT_ID)).thenReturn(0L);
+        when(appointmentService.countNonCancelledForScheduleDate(SCHEDULE_ID, TOMORROW)).thenReturn(9L);
+        when(paymentOrderService.createAppointmentOrder(42)).thenReturn(PaymentOrder.builder().id(99).build());
+
+        bookingService.book(appointment(), SCHEDULE_ID, TOMORROW);
+
+        verify(appointmentService).countAwaitingPaymentByPatient(PATIENT_ID);
+        verify(appointmentService).bookAwaitingPayment(any());
+    }
+
+    @Test
     void successAssignsDoctorScheduleTimesAndCreatesPaymentOrder() {
         Appointment appointment = appointment();
         PaymentOrder expectedOrder = PaymentOrder.builder().id(99).build();
         stubSchedule(schedule(DayOfWeek.TUESDAY, START, END));
         when(doctorService.findById(DOCTOR_ID)).thenReturn(Optional.of(doctor(true, Specialization.GENERAL)));
         when(appointmentService.hasNonCancelledPatientScheduleDate(PATIENT_ID, SCHEDULE_ID, TOMORROW)).thenReturn(false);
+        when(appointmentService.countAwaitingPaymentByPatient(PATIENT_ID)).thenReturn(1L);
         when(appointmentService.countNonCancelledForScheduleDate(SCHEDULE_ID, TOMORROW)).thenReturn(9L);
         when(paymentOrderService.createAppointmentOrder(42)).thenReturn(expectedOrder);
 
@@ -182,6 +214,9 @@ class AppointmentBookingServiceTest {
         assertThat(appointment.getTime()).isEqualTo(START);
         assertThat(appointment.getEndTime()).isEqualTo(END);
         InOrder calls = inOrder(appointmentService, paymentOrderService);
+        calls.verify(appointmentService).hasNonCancelledPatientScheduleDate(PATIENT_ID, SCHEDULE_ID, TOMORROW);
+        calls.verify(appointmentService).countAwaitingPaymentByPatient(PATIENT_ID);
+        calls.verify(appointmentService).countNonCancelledForScheduleDate(SCHEDULE_ID, TOMORROW);
         calls.verify(appointmentService).bookAwaitingPayment(appointment);
         calls.verify(paymentOrderService).createAppointmentOrder(42);
     }

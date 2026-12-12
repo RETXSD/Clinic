@@ -2,6 +2,7 @@ package org.example.clinic.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.example.clinic.config.PaymentExpirySettings;
 import org.example.clinic.dao.MedicalRecordDao;
 import org.example.clinic.dao.MedicineDao;
 import org.example.clinic.dao.PaymentOrderDao;
@@ -19,18 +20,23 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InjectMocks;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.anyString;
 
 @ExtendWith(MockitoExtension.class)
 class PaymentOrderServiceTest {
@@ -58,9 +64,68 @@ class PaymentOrderServiceTest {
     private QueueService queueService;
     @Mock
     private MidtransGateway midtrans;
+    @Mock
+    private PaymentExpirySettings expirySettings;
 
     @InjectMocks
     private PaymentOrderService paymentOrderService;
+
+    @Test
+    void cleanupSkipsAnOrderThatIsNoLongerStaleAfterLocking() {
+        when(expirySettings.minutes()).thenReturn(60);
+        when(orderDao.findUnpaidOrderIdsOlderThan(60)).thenReturn(List.of(1));
+        when(orderDao.lockById(1)).thenReturn(Optional.of(order(CommerceOrderStatus.UNPAID)));
+        when(orderDao.isOrderOlderThan(1, 60)).thenReturn(false);
+
+        paymentOrderService.cleanupExpiredUnpaidOrders();
+
+        verify(orderDao).isOrderOlderThan(1, 60);
+        verify(orderDao, never()).findLatestAttempt(1);
+        verify(orderDao, never()).findAll();
+        verify(orderDao, never()).updateOrderStatus(1, CommerceOrderStatus.CANCELLED.name(), false);
+    }
+
+    @Test
+    void cleanupCancelsStaleAppointmentOrderWithoutAttempt() {
+        when(expirySettings.minutes()).thenReturn(60);
+        when(orderDao.findUnpaidOrderIdsOlderThan(60)).thenReturn(List.of(1));
+        when(orderDao.lockById(1)).thenReturn(Optional.of(order(CommerceOrderStatus.UNPAID)));
+        when(orderDao.isOrderOlderThan(1, 60)).thenReturn(true);
+        when(orderDao.findLatestAttempt(1)).thenReturn(Optional.empty());
+        when(appointmentService.findById(42)).thenReturn(Optional.of(awaitingPaymentAppointment()));
+
+        paymentOrderService.cleanupExpiredUnpaidOrders();
+
+        verify(orderDao).updateOrderStatus(1, CommerceOrderStatus.CANCELLED.name(), false);
+        verify(appointmentService).cancel(42);
+        verify(midtrans, never()).getTransactionStatus(anyString());
+    }
+
+    @Test
+    void cleanupChecksMidtransBeforeCancellingAStalePendingAttempt() throws Exception {
+        when(expirySettings.minutes()).thenReturn(60);
+        when(orderDao.findUnpaidOrderIdsOlderThan(60)).thenReturn(List.of(1));
+        PaymentOrder unpaidOrder = order(CommerceOrderStatus.UNPAID);
+        when(orderDao.lockById(1)).thenReturn(Optional.of(unpaidOrder), Optional.of(unpaidOrder),
+                Optional.of(order(CommerceOrderStatus.CANCELLED)));
+        when(orderDao.isOrderOlderThan(1, 60)).thenReturn(true);
+        PaymentAttempt pendingAttempt = attempt(PaymentAttemptStatus.PENDING);
+        pendingAttempt.setCreatedAt(LocalDateTime.of(2026, 1, 1, 0, 0));
+        when(orderDao.findLatestAttempt(1)).thenReturn(Optional.of(pendingAttempt), Optional.of(pendingAttempt));
+        when(orderDao.isLatestAttemptOlderThan(1, 60)).thenReturn(true);
+        when(midtrans.isConfigured()).thenReturn(true);
+        when(midtrans.getTransactionStatus(GATEWAY_ORDER_ID)).thenReturn(statusResponse(
+                GATEWAY_ORDER_ID, "407", "75000.00", "expire"));
+        when(appointmentService.findById(42)).thenReturn(Optional.of(awaitingPaymentAppointment()));
+
+        paymentOrderService.cleanupExpiredUnpaidOrders();
+
+        InOrder calls = inOrder(midtrans, orderDao);
+        calls.verify(midtrans).getTransactionStatus(GATEWAY_ORDER_ID);
+        calls.verify(orderDao).updateOrderStatus(1, CommerceOrderStatus.CANCELLED.name(), false);
+        verify(orderDao).isLatestAttemptOlderThan(1, 60);
+        verify(appointmentService).cancel(42);
+    }
 
     @Test
     void rejectsInvalidSignatureBeforeLookingUpOrder() {
@@ -259,6 +324,10 @@ class PaymentOrderServiceTest {
 
     private PaymentAttempt attempt(PaymentAttemptStatus status) {
         return PaymentAttempt.builder().id(8).orderId(1).gatewayOrderId(GATEWAY_ORDER_ID).status(status).build();
+    }
+
+    private Appointment awaitingPaymentAppointment() {
+        return Appointment.builder().id(42).status(AppointmentStatus.APPROVED_AWAITING_PAYMENT).build();
     }
 
     private JsonNode statusResponse(String orderId, String statusCode, String grossAmount, String transactionStatus)

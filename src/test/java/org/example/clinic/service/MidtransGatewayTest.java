@@ -1,5 +1,6 @@
 package org.example.clinic.service;
 
+import org.example.clinic.config.PaymentExpirySettings;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.client.RestClient;
@@ -21,7 +22,8 @@ class MidtransGatewayTest {
 
     @BeforeEach
     void setUp() {
-        gateway = new MidtransGateway(RestClient.builder(), SERVER_KEY, "sandbox", "http://localhost");
+        gateway = new MidtransGateway(RestClient.builder(), SERVER_KEY, "sandbox", "http://localhost",
+                new PaymentExpirySettings(60));
     }
 
     @Test
@@ -45,6 +47,16 @@ class MidtransGatewayTest {
         String uppercaseSignature = signature(ORDER_ID, STATUS_CODE, GROSS_AMOUNT, SERVER_KEY).toUpperCase();
 
         assertThat(gateway.verifySignature(ORDER_ID, STATUS_CODE, GROSS_AMOUNT, uppercaseSignature)).isTrue();
+    }
+
+    @Test
+    void snapExpiryPayloadUsesConfiguredMinutes() {
+        MidtransGateway configuredGateway = new MidtransGateway(RestClient.builder(), SERVER_KEY,
+                "sandbox", "http://localhost", new PaymentExpirySettings(37));
+
+        assertThat(configuredGateway.expiryPayload())
+                .containsEntry("unit", "minute")
+                .containsEntry("duration", 37);
     }
 
     private String signature(String orderId, String statusCode, String grossAmount, String serverKey) throws Exception {

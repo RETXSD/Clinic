@@ -20,7 +20,7 @@ Clinic-local dates and times use the `clinic.timezone` property, which defaults 
 
 On Docker or cloud hosts the JVM time zone may be UTC, so clinic-day logic uses `clinic.timezone`; the database server time zone does not affect these date checks because dates are passed as query parameters.
 
-Patient booking availability is shown for the next 14 days by default. Configure `clinic.booking.horizon-days` or `CLINIC_BOOKING_HORIZON_DAYS` to change the inclusive booking window.
+Patient booking availability is shown for the next 14 days by default. Configure `clinic.booking.horizon-days` or `CLINIC_BOOKING_HORIZON_DAYS` to change the inclusive booking window. A patient may have up to 2 unpaid appointment bookings by default; configure `clinic.booking.max-unpaid-per-patient` or `CLINIC_BOOKING_MAX_UNPAID_PER_PATIENT` to change the limit.
 
 ## Request abuse protection
 
@@ -59,6 +59,8 @@ https://your-public-host/api/midtrans/notifications
 ```
 
 The corresponding endpoint is `POST /api/midtrans/notifications`. It is permitted by Spring Security and excluded from CSRF checks so Midtrans can call it. The host must be reachable by the payment provider. TODO: verify the current dashboard menu names and sandbox credential issuance steps in Midtrans documentation.
+
+Payment expiry defaults to 60 minutes and is configured by `clinic.payments.expiry-minutes` or `CLINIC_PAYMENTS_EXPIRY_MINUTES`. The Midtrans Snap expiry and unpaid-order cleanup use the same value and must stay in sync. Before cancelling an unpaid order with a `PENDING` attempt, cleanup asks Midtrans for its current transaction status.
 
 Keep the server key private and do not commit `.env`.
 

@@ -159,6 +159,30 @@ public class PaymentOrderDaoImpl implements PaymentOrderDao {
     }
 
     @Override
+    public List<Integer> findUnpaidOrderIdsOlderThan(int minutes) {
+        return jdbc.query("SELECT id FROM payment_orders WHERE status = 'UNPAID' "
+                        + "AND created_at < NOW() - INTERVAL ? MINUTE",
+                (rs, rowNum) -> rs.getInt("id"), minutes);
+    }
+
+    @Override
+    public boolean isOrderOlderThan(Integer orderId, int minutes) {
+        Long count = jdbc.queryForObject("SELECT COUNT(*) FROM payment_orders "
+                        + "WHERE id=? AND created_at < NOW() - INTERVAL ? MINUTE",
+                Long.class, orderId, minutes);
+        return count != null && count > 0;
+    }
+
+    @Override
+    public boolean isLatestAttemptOlderThan(Integer orderId, int minutes) {
+        Long count = jdbc.queryForObject("SELECT COUNT(*) FROM payment_attempts pa "
+                        + "WHERE pa.order_id=? AND pa.created_at < NOW() - INTERVAL ? MINUTE "
+                        + "AND pa.id=(SELECT MAX(latest.id) FROM payment_attempts latest WHERE latest.order_id=?)",
+                Long.class, orderId, minutes, orderId);
+        return count != null && count > 0;
+    }
+
+    @Override
     public Optional<PaymentOrder> findByReference(String type, Integer referenceId) {
         return jdbc.query("SELECT po.*, u.name AS patient_name FROM payment_orders po JOIN users u ON u.id=po.patient_id WHERE po.order_type=? AND po.reference_id=?", orderMapper, type, referenceId).stream().findFirst();
     }

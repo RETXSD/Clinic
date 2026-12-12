@@ -21,17 +21,20 @@ public class AppointmentBookingService {
     private final PaymentOrderService paymentOrderService;
     private final ClinicTime clinicTime;
     private final int horizonDays;
+    private final int maxUnpaidPerPatient;
 
     public AppointmentBookingService(DoctorScheduleDao scheduleDao, AppointmentService appointmentService,
                                      DoctorService doctorService, PaymentOrderService paymentOrderService,
                                      ClinicTime clinicTime,
-                                     @Value("${clinic.booking.horizon-days:14}") int horizonDays) {
+                                     @Value("${clinic.booking.horizon-days:14}") int horizonDays,
+                                     @Value("${clinic.booking.max-unpaid-per-patient:2}") int maxUnpaidPerPatient) {
         this.scheduleDao = scheduleDao;
         this.appointmentService = appointmentService;
         this.doctorService = doctorService;
         this.paymentOrderService = paymentOrderService;
         this.clinicTime = clinicTime;
         this.horizonDays = horizonDays;
+        this.maxUnpaidPerPatient = maxUnpaidPerPatient;
     }
 
     @Transactional
@@ -63,6 +66,9 @@ public class AppointmentBookingService {
         if (appointmentService.hasNonCancelledPatientScheduleDate(
                 appointment.getPatientId(), scheduleId, date)) {
             throw new IllegalStateException("You already have a booking in this time slot.");
+        }
+        if (appointmentService.countAwaitingPaymentByPatient(appointment.getPatientId()) >= maxUnpaidPerPatient) {
+            throw new IllegalStateException("You have unpaid bookings. Please complete the payment or wait for them to expire before booking more.");
         }
         if (appointmentService.countNonCancelledForScheduleDate(scheduleId, date) >= schedule.getQuota()) {
             throw new IllegalStateException("This time slot is full. Please choose another one.");

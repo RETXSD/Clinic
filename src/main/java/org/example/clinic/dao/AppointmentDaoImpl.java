@@ -243,6 +243,13 @@ public class AppointmentDaoImpl implements AppointmentDao {
     }
 
     @Override
+    public long countAwaitingPaymentByPatient(Integer patientId) {
+        Long count = jdbc.queryForObject("SELECT COUNT(*) FROM appointments WHERE patient_id=? AND status=?",
+                Long.class, patientId, AppointmentStatus.APPROVED_AWAITING_PAYMENT.name());
+        return count == null ? 0 : count;
+    }
+
+    @Override
     public void updateStatus(Integer id, AppointmentStatus status) {
         jdbc.update("UPDATE appointments SET status=? WHERE id=?", status.name(), id);
     }

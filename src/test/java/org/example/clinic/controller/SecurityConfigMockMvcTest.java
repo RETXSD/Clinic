@@ -17,6 +17,7 @@ import org.example.clinic.service.DoctorService;
 import org.example.clinic.service.DoctorAccountService;
 import org.example.clinic.service.MedicalRecordService;
 import org.example.clinic.service.MedicineService;
+import org.example.clinic.service.LoginAttemptService;
 import org.example.clinic.service.NotificationService;
 import org.example.clinic.service.PaymentOrderService;
 import org.example.clinic.service.QueueService;
@@ -78,6 +79,8 @@ class SecurityConfigMockMvcTest {
 
     @MockBean
     private ClinicUserDetailsService clinicUserDetailsService;
+    @MockBean
+    private LoginAttemptService loginAttemptService;
     @MockBean
     private UserService userService;
     @MockBean

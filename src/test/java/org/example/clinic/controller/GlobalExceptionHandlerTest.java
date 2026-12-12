@@ -5,11 +5,13 @@ import org.example.clinic.entity.AppointmentType;
 import org.example.clinic.entity.ClinicOffering;
 import org.example.clinic.entity.PaymentOrder;
 import org.example.clinic.entity.User;
+import org.example.clinic.security.ClinicPrincipal;
 import org.example.clinic.service.AppointmentBookingService;
 import org.example.clinic.service.AppointmentService;
 import org.example.clinic.service.AppointmentSlotService;
 import org.example.clinic.service.ClinicOfferingService;
 import org.example.clinic.service.DeepSeekChatService;
+import org.example.clinic.service.ChatRateLimitService;
 import org.example.clinic.service.DoctorService;
 import org.example.clinic.service.MedicalRecordService;
 import org.example.clinic.service.NotificationService;
@@ -29,6 +31,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.security.test.context.support.WithMockUser;
 
 import java.util.Optional;
+import java.util.List;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 
@@ -39,6 +42,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -75,6 +79,8 @@ class GlobalExceptionHandlerTest {
     @MockBean
     private DeepSeekChatService deepSeekChatService;
     @MockBean
+    private ChatRateLimitService chatRateLimitService;
+    @MockBean
     private ClinicOfferingService clinicOfferingService;
     @MockBean
     private PaymentOrderService paymentOrderService;
@@ -87,6 +93,8 @@ class GlobalExceptionHandlerTest {
     void setUpPatient() {
         when(userService.findByEmail(PATIENT_EMAIL))
                 .thenReturn(Optional.of(User.builder().id(1).email(PATIENT_EMAIL).build()));
+        when(chatRateLimitService.acquire(any(Integer.class)))
+                .thenReturn(new ChatRateLimitService.Decision(true, 0));
     }
 
     @Test
@@ -117,6 +125,7 @@ class GlobalExceptionHandlerTest {
                 .thenThrow(new IllegalStateException("private upstream details"));
 
         mockMvc.perform(post("/patient/api/chat")
+                        .with(user(new ClinicPrincipal(1, PATIENT_EMAIL, "unused", List.of())))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"message\":\"hello\",\"history\":[]}"))
                 .andExpect(status().isInternalServerError())
@@ -183,6 +192,7 @@ class GlobalExceptionHandlerTest {
     @Test
     void invalidChatRequestReturnsJsonWithBadRequestStatus() throws Exception {
         mockMvc.perform(post("/patient/api/chat")
+                        .with(user(new ClinicPrincipal(1, PATIENT_EMAIL, "unused", List.of())))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"message\":\"\",\"history\":[]}"))
                 .andExpect(status().isBadRequest())

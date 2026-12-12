@@ -1,5 +1,6 @@
 package org.example.clinic.config;
 
+import org.example.clinic.service.LoginAttemptService;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -10,6 +11,9 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.AuthenticationSuccessHandler;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+
+import java.time.Clock;
 
 /**
  * SecurityConfig — Spring Security configuration.
@@ -18,9 +22,10 @@ import org.springframework.security.web.authentication.AuthenticationSuccessHand
 @Configuration
 @EnableWebSecurity
 public class SecurityConfig {
+    private static final String LOGIN_FAILURE_URL = "/login?error=true";
 
     @Bean
-    public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
+    public SecurityFilterChain filterChain(HttpSecurity http, LoginAttemptService loginAttemptService) throws Exception {
         http
             .csrf(csrf -> csrf.ignoringRequestMatchers("/api/midtrans/notifications"))
             .authorizeHttpRequests(auth -> auth
@@ -35,7 +40,7 @@ public class SecurityConfig {
                 .loginPage("/login")
                 .loginProcessingUrl("/login")
                 .successHandler(roleBasedSuccessHandler())
-                .failureUrl("/login?error=true")
+                .failureUrl(LOGIN_FAILURE_URL)
                 .permitAll()
             )
             .logout(logout -> logout
@@ -49,7 +54,15 @@ public class SecurityConfig {
                 .accessDeniedPage("/error/403")
             );
 
+        http.addFilterBefore(new LoginAttemptFilter(loginAttemptService, LOGIN_FAILURE_URL),
+                UsernamePasswordAuthenticationFilter.class);
+
         return http.build();
+    }
+
+    @Bean
+    public Clock applicationClock() {
+        return Clock.systemUTC();
     }
 
     /**

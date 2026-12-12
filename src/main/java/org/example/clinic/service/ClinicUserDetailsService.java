@@ -2,6 +2,7 @@ package org.example.clinic.service;
 
 import org.example.clinic.dao.UserDao;
 import org.example.clinic.entity.User;
+import org.example.clinic.security.ClinicPrincipal;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -30,7 +31,8 @@ public class ClinicUserDetailsService implements UserDetailsService {
         User user = userDao.findByEmail(email)
                 .orElseThrow(() -> new UsernameNotFoundException("User not found: " + email));
 
-        return new org.springframework.security.core.userdetails.User(
+        return new ClinicPrincipal(
+                user.getId(),
                 user.getEmail(),
                 user.getPassword(),
                 getAuthorities(user)

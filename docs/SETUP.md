@@ -16,6 +16,12 @@ The `.env` file is excluded from Git. The `dev` profile uses `jdbc:mysql://local
 
 The default configuration requires `DB_USERNAME` and `DB_PASSWORD` to be supplied. `DB_URL` defaults to `jdbc:mysql://localhost:3307/clinic`, and `PORT` defaults to `8081`.
 
+## Request abuse protection
+
+Login is locked for 15 minutes after 5 failed attempts for the same trimmed, case-insensitive username and client address within a 15-minute failure window. Chat accepts 10 requests per authenticated user in each rolling 60-second window. Override these defaults with `CLINIC_SECURITY_LOGIN_MAX_ATTEMPTS`, `CLINIC_SECURITY_LOGIN_LOCK_MINUTES`, and `CLINIC_CHAT_RATE_LIMIT_PER_MINUTE`, or with the Spring properties `clinic.security.login.max-attempts`, `clinic.security.login.lock-minutes`, and `clinic.chat.rate-limit.per-minute`.
+
+Both limiters are in memory, so their state is per application instance and resets when it restarts. Login identifies the client using `HttpServletRequest.getRemoteAddr()` and does not read `X-Forwarded-For`. Behind a reverse proxy, requests may all appear to come from the proxy address unless the trusted server/proxy setup supplies the actual client address to the application; forwarded headers are not trusted by this limiter.
+
 For a new database, execute `database/schema.sql`. It creates the current application schema, including appointment slots, clinic services, and payment tables. For an existing database, use the migrations below instead.
 
 ## AI assistant (DeepSeek)

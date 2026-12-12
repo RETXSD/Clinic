@@ -11,6 +11,7 @@ import org.example.clinic.service.AppointmentService;
 import org.example.clinic.service.ClinicUserDetailsService;
 import org.example.clinic.service.DoctorAccountService;
 import org.example.clinic.service.DoctorService;
+import org.example.clinic.service.LoginAttemptService;
 import org.example.clinic.service.MedicineService;
 import org.example.clinic.service.NotificationService;
 import org.example.clinic.service.UserService;
@@ -66,6 +67,8 @@ class AdminDoctorScheduleControllerTest {
 
     @MockBean
     private ClinicUserDetailsService clinicUserDetailsService;
+    @MockBean
+    private LoginAttemptService loginAttemptService;
     @MockBean
     private UserService userService;
     @MockBean

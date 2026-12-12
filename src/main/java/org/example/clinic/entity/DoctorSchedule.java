@@ -17,4 +17,5 @@ public class DoctorSchedule {
     private DayOfWeek dayOfWeek;
     private LocalTime startTime;
     private LocalTime endTime;
+    private Integer quota;
 }

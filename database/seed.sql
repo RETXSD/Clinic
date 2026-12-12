@@ -53,8 +53,8 @@ SET @doctor_id = (
     LIMIT 1
 );
 
-INSERT INTO doctor_schedules (doctor_id, day_of_week, start_time, end_time)
-SELECT @doctor_id, schedule_day.day_of_week, '08:00:00', '16:00:00'
+INSERT INTO doctor_schedules (doctor_id, day_of_week, start_time, end_time, quota)
+SELECT @doctor_id, schedule_day.day_of_week, '08:00:00', '16:00:00', 10
 FROM (
     SELECT 'MONDAY' AS day_of_week
     UNION ALL SELECT 'TUESDAY'
@@ -103,7 +103,7 @@ VALUES
      'Consultation with an anesthesiology specialist.', 75000, 30, TRUE),
     ('EMERGENCY-CONSULT', 'Emergency Consultation', 'SPECIALIST', 'EMERGENCY',
      'Consultation with an emergency medicine specialist.', 75000, 30, TRUE),
-    ('MCU-BASIC', 'Basic Medical Check Up', 'MCU', NULL,
+    ('MCU-BASIC', 'Basic Medical Check Up', 'MCU', 'GENERAL',
      'Basic health examination package.', 150000, 60, TRUE)
 ON DUPLICATE KEY UPDATE
     name = VALUES(name),

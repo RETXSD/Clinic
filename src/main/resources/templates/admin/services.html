@@ -25,7 +25,7 @@
               <div class="form-group"><label class="form-label" for="code">Code</label><input class="form-control" id="code" name="code" required maxlength="40" placeholder="MCU_BASIC"/></div>
               <div class="form-group"><label class="form-label" for="name">Display name</label><input class="form-control" id="name" name="name" required maxlength="150" placeholder="Basic Medical Check-up"/></div>
               <div class="form-group"><label class="form-label" for="type">Offering type</label><select class="form-control" id="type" name="type" required><option value="SPECIALIST">Doctor consultation</option><option value="MCU">Medical check-up package</option></select></div>
-              <div class="form-group" id="specialization-group"><label class="form-label" for="specialization">Specialization</label><select class="form-control" id="specialization" name="specialization"><option value="">Select specialization</option><option th:each="s : ${specializations}" th:value="${s}" th:text="${s}"></option></select></div>
+              <div class="form-group"><label class="form-label" for="specialization">Specialization</label><select class="form-control" id="specialization" name="specialization" required><option value="">Select specialization</option><option th:each="s : ${specializations}" th:value="${s}" th:text="${s}"></option></select></div>
               <div class="form-group"><label class="form-label" for="price">Price (IDR)</label><input class="form-control" id="price" name="price" type="number" min="1" step="1" required placeholder="150000"/></div>
               <div class="form-group"><label class="form-label" for="durationMinutes">Duration (minutes)</label><input class="form-control" id="durationMinutes" name="durationMinutes" type="number" min="10" max="480" value="30" required/></div>
             </div>
@@ -58,18 +58,5 @@
   </div>
 </div>
 <th:block th:insert="~{layout/base :: scripts}"></th:block>
-<script>
-  const typeSelect = document.getElementById('type');
-  const specGroup = document.getElementById('specialization-group');
-  const specSelect = document.getElementById('specialization');
-  function updateTypeFields() {
-    const consultation = typeSelect.value === 'SPECIALIST';
-    specGroup.hidden = !consultation;
-    specSelect.required = consultation;
-    if (!consultation) specSelect.value = '';
-  }
-  typeSelect.addEventListener('change', updateTypeFields);
-  updateTypeFields();
-</script>
 </body>
 </html>

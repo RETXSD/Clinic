@@ -16,13 +16,17 @@ The `.env` file is excluded from Git. The `dev` profile uses `jdbc:mysql://local
 
 The default configuration requires `DB_USERNAME` and `DB_PASSWORD` to be supplied. `DB_URL` defaults to `jdbc:mysql://localhost:3307/clinic`, and `PORT` defaults to `8081`.
 
+Clinic-local dates and times use the `clinic.timezone` property, which defaults to `Asia/Jakarta`. Set `CLINIC_TIMEZONE` to override it.
+
+Patient booking availability is shown for the next 14 days by default. Configure `clinic.booking.horizon-days` or `CLINIC_BOOKING_HORIZON_DAYS` to change the inclusive booking window.
+
 ## Request abuse protection
 
-Login is locked for 15 minutes after 5 failed attempts for the same trimmed, case-insensitive username and client address within a 15-minute failure window. Chat accepts 10 requests per authenticated user in each rolling 60-second window. Override these defaults with `CLINIC_SECURITY_LOGIN_MAX_ATTEMPTS`, `CLINIC_SECURITY_LOGIN_LOCK_MINUTES`, and `CLINIC_CHAT_RATE_LIMIT_PER_MINUTE`, or with the Spring properties `clinic.security.login.max-attempts`, `clinic.security.login.lock-minutes`, and `clinic.chat.rate-limit.per-minute`.
+Login is locked for 15 minutes after 5 failed attempts for the same trimmed, case-insensitive username and client address within a 15-minute failure window. Separately, 30 failed attempts from one client IP across all usernames in that window lock the IP for the same duration. A successful login clears only that username-and-IP counter. Chat accepts 10 requests per authenticated user in each rolling 60-second window. Configure these defaults with `CLINIC_SECURITY_LOGIN_MAX_ATTEMPTS`, `CLINIC_SECURITY_LOGIN_MAX_ATTEMPTS_PER_IP`, `CLINIC_SECURITY_LOGIN_LOCK_MINUTES`, and `CLINIC_CHAT_RATE_LIMIT_PER_MINUTE`, or the Spring properties `clinic.security.login.max-attempts`, `clinic.security.login.max-attempts-per-ip`, `clinic.security.login.lock-minutes`, and `clinic.chat.rate-limit.per-minute`.
 
-Both limiters are in memory, so their state is per application instance and resets when it restarts. Login identifies the client using `HttpServletRequest.getRemoteAddr()` and does not read `X-Forwarded-For`. Behind a reverse proxy, requests may all appear to come from the proxy address unless the trusted server/proxy setup supplies the actual client address to the application; forwarded headers are not trusted by this limiter.
+Both limiters are in memory, so their state is per application instance and resets when it restarts. Login identifies the client using `HttpServletRequest.getRemoteAddr()` and does not read `X-Forwarded-For`. Behind a reverse proxy, the per-IP limit applies to the proxy address unless a trusted proxy setup supplies the real client address. Configure `server.forward-headers-strategy=native` only with the server's trusted-proxy settings so untrusted clients cannot spoof forwarded addresses. Because many clients may share one proxy address, the per-IP threshold may need to be raised with `CLINIC_SECURITY_LOGIN_MAX_ATTEMPTS_PER_IP` in that deployment.
 
-For a new database, execute `database/schema.sql`. It creates the current application schema, including appointment slots, clinic services, and payment tables. For an existing database, use the migrations below instead.
+For a fresh install, execute `database/schema.sql`, then optionally load `database/seed.sql` for demo data. The schema is the final design: doctors have weekly schedules with a patient quota per time range, and appointments refer to a schedule on a concrete date. Fresh installs do not run migrations `003`–`006`.
 
 ## AI assistant (DeepSeek)
 
@@ -58,12 +62,18 @@ Keep the server key private and do not commit `.env`.
 
 ## Existing database migrations
 
-For an existing ClinicIS database that has not yet received these changes, execute these scripts once and in order:
+For an existing ClinicIS database starting before migration `002`, execute these scripts once and in order:
 
 1. `database/migrations/002_commerce.sql`
 2. `database/migrations/003_appointment_slots.sql`
 3. `database/migrations/004_specialist_services.sql`
+4. `database/migrations/005_doctor_schedule_slots.sql`
+5. `database/migrations/006_drop_appointment_slots.sql`
 
-Run each SQL file using your MySQL client. The scripts contain `USE clinic;`, so they target the `clinic` database. Migration `003` follows `002`, and migration `004` follows both `002` and `003`.
+Run each SQL file using your MySQL client. Back up the database first. The scripts contain `USE clinic;`, so they target the `clinic` database. Migration `003` follows `002`, `004` follows `003`, `005` follows `004`, and `006` follows `005` after schedule-based booking is in use.
 
 **Do not rerun a migration that has already been applied.** The scripts are marked to run once, and include `ALTER TABLE` statements that will fail if their changes already exist. Check the database state before applying anything again. TODO: confirm the schema version of databases created outside the migration sequence before choosing which scripts to apply.
+
+Migration `006` destructively removes the old clinic-wide `appointment_slots` table and `appointments.slot_id`. Back up first. Before running the migration, run the verification query shown at the top of `006_drop_appointment_slots.sql`; continue only if its result is `0`.
+
+Each doctor schedule has a patient quota (default 10) for that doctor's weekday and time range. The patient selects a service first, then chooses an available schedule on a concrete date from active doctors with the service's specialization. Remaining capacity is the schedule quota minus non-cancelled appointments for that schedule and date.

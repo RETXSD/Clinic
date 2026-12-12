@@ -2,8 +2,8 @@ package org.example.clinic.controller;
 
 import org.example.clinic.entity.User;
 import org.example.clinic.service.AppointmentBookingService;
+import org.example.clinic.service.BookableSlotService;
 import org.example.clinic.service.AppointmentService;
-import org.example.clinic.service.AppointmentSlotService;
 import org.example.clinic.service.ClinicOfferingService;
 import org.example.clinic.service.DeepSeekChatService;
 import org.example.clinic.service.DoctorService;
@@ -69,9 +69,9 @@ class UserInputValidationTest {
     @MockBean
     private PaymentOrderService paymentOrderService;
     @MockBean
-    private AppointmentSlotService appointmentSlotService;
-    @MockBean
     private AppointmentBookingService appointmentBookingService;
+    @MockBean
+    private BookableSlotService bookableSlotService;
 
     @BeforeEach
     void setUpPatient() {

@@ -9,17 +9,15 @@ import org.springframework.jdbc.support.KeyHolder;
 import org.springframework.stereotype.Repository;
 
 import javax.sql.DataSource;
+import java.sql.Date;
 import java.sql.PreparedStatement;
 import java.sql.Statement;
-import java.sql.Time;
-import java.time.LocalTime;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 
 @Repository
 public class DoctorScheduleDaoImpl implements DoctorScheduleDao {
@@ -36,11 +34,12 @@ public class DoctorScheduleDaoImpl implements DoctorScheduleDao {
             .dayOfWeek(DayOfWeek.valueOf(rs.getString("day_of_week")))
             .startTime(rs.getTime("start_time").toLocalTime())
             .endTime(rs.getTime("end_time").toLocalTime())
+            .quota(rs.getInt("quota"))
             .build();
 
     @Override
     public void save(DoctorSchedule s) {
-        String sql = "INSERT INTO doctor_schedules (doctor_id, day_of_week, start_time, end_time) VALUES (?,?,?,?)";
+        String sql = "INSERT INTO doctor_schedules (doctor_id, day_of_week, start_time, end_time, quota) VALUES (?,?,?,?,?)";
         KeyHolder kh = new GeneratedKeyHolder();
         jdbc.update(con -> {
             PreparedStatement ps = con.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS);
@@ -48,6 +47,7 @@ public class DoctorScheduleDaoImpl implements DoctorScheduleDao {
             ps.setString(2, s.getDayOfWeek().name());
             ps.setObject(3, s.getStartTime());
             ps.setObject(4, s.getEndTime());
+            ps.setObject(5, s.getQuota());
             return ps;
         }, kh);
         s.setId(kh.getKey().intValue());
@@ -55,8 +55,8 @@ public class DoctorScheduleDaoImpl implements DoctorScheduleDao {
 
     @Override
     public void update(DoctorSchedule s) {
-        jdbc.update("UPDATE doctor_schedules SET day_of_week=?, start_time=?, end_time=? WHERE id=?",
-                s.getDayOfWeek().name(), s.getStartTime(), s.getEndTime(), s.getId());
+        jdbc.update("UPDATE doctor_schedules SET day_of_week=?, start_time=?, end_time=?, quota=? WHERE id=?",
+                s.getDayOfWeek().name(), s.getStartTime(), s.getEndTime(), s.getQuota(), s.getId());
     }
 
     @Override
@@ -66,38 +66,57 @@ public class DoctorScheduleDaoImpl implements DoctorScheduleDao {
 
     @Override
     public Optional<DoctorSchedule> findById(Integer id) {
-        return jdbc.query("SELECT * FROM doctor_schedules WHERE id=?", rowMapper, id).stream().findFirst();
+        return jdbc.query("SELECT id, doctor_id, day_of_week, start_time, end_time, quota "
+                + "FROM doctor_schedules WHERE id=?", rowMapper, id).stream().findFirst();
     }
 
     @Override
     public List<DoctorSchedule> findAll() {
-        return jdbc.query("SELECT * FROM doctor_schedules", rowMapper);
+        return jdbc.query("SELECT id, doctor_id, day_of_week, start_time, end_time, quota "
+                + "FROM doctor_schedules", rowMapper);
     }
 
     @Override
     public List<DoctorSchedule> findByDoctorId(Integer doctorId) {
-        return jdbc.query("SELECT * FROM doctor_schedules WHERE doctor_id=? ORDER BY FIELD(day_of_week,'MONDAY','TUESDAY','WEDNESDAY','THURSDAY','FRIDAY','SATURDAY','SUNDAY')",
+        return jdbc.query("SELECT id, doctor_id, day_of_week, start_time, end_time, quota "
+                        + "FROM doctor_schedules WHERE doctor_id=? ORDER BY FIELD(day_of_week,'MONDAY','TUESDAY','WEDNESDAY','THURSDAY','FRIDAY','SATURDAY','SUNDAY')",
                 rowMapper, doctorId);
     }
 
     @Override
     public List<DoctorSchedule> findByDoctorIdAndDay(Integer doctorId, DayOfWeek day) {
-        return jdbc.query("SELECT * FROM doctor_schedules WHERE doctor_id=? AND day_of_week=?",
+        return jdbc.query("SELECT id, doctor_id, day_of_week, start_time, end_time, quota "
+                        + "FROM doctor_schedules WHERE doctor_id=? AND day_of_week=?",
                 rowMapper, doctorId, day.name());
     }
 
     @Override
-    public Set<Integer> findDoctorIdsWithScheduleCoveringSlot(Collection<Integer> doctorIds, DayOfWeek day,
-                                                              LocalTime slotStart, LocalTime slotEnd) {
-        if (doctorIds == null || doctorIds.isEmpty()) return Set.of();
-
+    public List<DoctorSchedule> findByDoctorIds(Collection<Integer> doctorIds) {
+        if (doctorIds == null || doctorIds.isEmpty()) return List.of();
         String placeholders = String.join(",", Collections.nCopies(doctorIds.size(), "?"));
-        String sql = "SELECT DISTINCT doctor_id FROM doctor_schedules WHERE doctor_id IN (" + placeholders + ") "
-                + "AND day_of_week=? AND start_time<=? AND end_time>=?";
-        List<Object> parameters = new ArrayList<>(doctorIds);
-        parameters.add(day.name());
-        parameters.add(Time.valueOf(slotStart));
-        parameters.add(Time.valueOf(slotEnd));
-        return new LinkedHashSet<>(jdbc.query(sql, (rs, rowNum) -> rs.getInt("doctor_id"), parameters.toArray()));
+        String sql = "SELECT id, doctor_id, day_of_week, start_time, end_time, quota "
+                + "FROM doctor_schedules WHERE doctor_id IN (" + placeholders + ") "
+                + "ORDER BY FIELD(day_of_week,'MONDAY','TUESDAY','WEDNESDAY','THURSDAY','FRIDAY','SATURDAY','SUNDAY'), start_time";
+        return jdbc.query(sql, rowMapper, doctorIds.toArray());
     }
+
+    @Override
+    public Optional<DoctorSchedule> lockById(Integer scheduleId) {
+        return jdbc.query("SELECT id, doctor_id, day_of_week, start_time, end_time, quota "
+                + "FROM doctor_schedules WHERE id=? FOR UPDATE", rowMapper, scheduleId).stream().findFirst();
+    }
+
+    @Override
+    public void updateQuota(Integer scheduleId, Integer quota) {
+        jdbc.update("UPDATE doctor_schedules SET quota=? WHERE id=?", quota, scheduleId);
+    }
+
+    @Override
+    public long countUpcomingAppointments(Integer scheduleId, LocalDate fromDate) {
+        Long count = jdbc.queryForObject("SELECT COUNT(*) FROM appointments "
+                + "WHERE schedule_id=? AND date>=? AND status NOT IN ('CANCELLED','DONE')",
+                Long.class, scheduleId, Date.valueOf(fromDate));
+        return count == null ? 0 : count;
+    }
+
 }

@@ -1,6 +1,7 @@
 package org.example.clinic.service;
 
 import org.example.clinic.dao.AppointmentDao;
+import org.example.clinic.dao.ScheduleDateKey;
 import org.example.clinic.entity.Appointment;
 import org.example.clinic.entity.AppointmentStatus;
 import org.example.clinic.observer.AppointmentObserver;
@@ -115,8 +116,19 @@ public class AppointmentServiceImpl implements AppointmentService {
     }
 
     @Override
-    public Map<Integer, Long> countActiveByDoctorForDate(LocalDate date, Collection<Integer> doctorIds) {
-        return appointmentDao.countActiveByDoctorForDate(date, doctorIds);
+    public Map<ScheduleDateKey, Long> countNonCancelledByScheduleAndDate(
+            Collection<Integer> scheduleIds, LocalDate fromDate, LocalDate toDate) {
+        return appointmentDao.countNonCancelledByScheduleAndDate(scheduleIds, fromDate, toDate);
+    }
+
+    @Override
+    public boolean hasNonCancelledPatientScheduleDate(Integer patientId, Integer scheduleId, LocalDate date) {
+        return appointmentDao.existsNonCancelledForPatientScheduleDate(patientId, scheduleId, date);
+    }
+
+    @Override
+    public long countNonCancelledForScheduleDate(Integer scheduleId, LocalDate date) {
+        return appointmentDao.countNonCancelledForScheduleDate(scheduleId, date);
     }
 
     @Override

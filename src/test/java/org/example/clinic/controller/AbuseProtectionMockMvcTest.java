@@ -18,8 +18,11 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
@@ -98,8 +101,14 @@ class AbuseProtectionMockMvcTest {
     void successfulLoginBeforeTheLimitWorksAndClearsTheFailureCount() throws Exception {
         for (int i = 0; i < 4; i++) postLogin(EMAIL, "wrong-password", CLIENT_IP);
 
-        assertThat(postLogin(EMAIL, PASSWORD, CLIENT_IP).getResponse().getRedirectedUrl())
+        MvcResult successfulLogin = postLogin(EMAIL, PASSWORD, CLIENT_IP);
+        assertThat(successfulLogin.getResponse().getRedirectedUrl())
                 .isEqualTo("/patient/dashboard");
+        MockHttpSession session = (MockHttpSession) successfulLogin.getRequest().getSession(false);
+        SecurityContext securityContext = (SecurityContext) session.getAttribute(
+                HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY);
+        ClinicPrincipal authenticatedPrincipal = (ClinicPrincipal) securityContext.getAuthentication().getPrincipal();
+        assertThat(authenticatedPrincipal.getPassword()).isNull();
 
         for (int i = 0; i < 4; i++) postLogin(EMAIL, "wrong-password", CLIENT_IP);
         assertThat(loginAttemptService.isLocked(EMAIL, CLIENT_IP)).isFalse();

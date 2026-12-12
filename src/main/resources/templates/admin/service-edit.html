@@ -37,9 +37,9 @@
                   <option value="MCU" th:selected="${offering.type.name() == 'MCU'}">Medical check-up package</option>
                 </select>
               </div>
-              <div class="form-group" id="specialization-group">
+              <div class="form-group">
                 <label class="form-label" for="specialization">Specialization</label>
-                <select class="form-control" id="specialization" name="specialization">
+                <select class="form-control" id="specialization" name="specialization" required>
                   <option value="">Select specialization</option>
                   <option th:each="specialization : ${specializations}"
                           th:value="${specialization}"
@@ -71,18 +71,5 @@
   </div>
 </div>
 <th:block th:insert="~{layout/base :: scripts}"></th:block>
-<script>
-  const typeSelect = document.getElementById('type');
-  const specGroup = document.getElementById('specialization-group');
-  const specSelect = document.getElementById('specialization');
-  function updateSpecializationField() {
-    const isConsultation = typeSelect.value === 'SPECIALIST';
-    specGroup.hidden = !isConsultation;
-    specSelect.required = isConsultation;
-    if (!isConsultation) specSelect.value = '';
-  }
-  typeSelect.addEventListener('change', updateSpecializationField);
-  updateSpecializationField();
-</script>
 </body>
 </html>

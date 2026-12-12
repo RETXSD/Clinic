@@ -7,6 +7,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayDeque;
+import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 @Service
@@ -29,22 +30,25 @@ public class ChatRateLimitService {
 
     public synchronized Decision acquire(Integer userId) {
         Instant now = clock.instant();
-        evictExpiredUsers(now);
         if (userId == null) return new Decision(false, WINDOW.toSeconds());
 
         ArrayDeque<Instant> userRequests = requests.get(userId);
+        if (userRequests != null) {
+            pruneExpiredRequests(userRequests, now);
+            if (userRequests.isEmpty()) {
+                requests.remove(userId, userRequests);
+                userRequests = null;
+            }
+        }
         if (userRequests == null) {
             if (requests.size() >= MAX_TRACKED_USERS) {
-                return new Decision(false, WINDOW.toSeconds());
+                evictExpiredUsers(now);
+                if (requests.size() >= MAX_TRACKED_USERS) evictOldestUser();
             }
             userRequests = new ArrayDeque<>();
             requests.put(userId, userRequests);
         }
 
-        Instant cutoff = now.minus(WINDOW);
-        while (!userRequests.isEmpty() && !userRequests.peekFirst().isAfter(cutoff)) {
-            userRequests.removeFirst();
-        }
         if (userRequests.size() >= requestsPerMinute) {
             Instant retryAt = userRequests.peekFirst().plus(WINDOW);
             long retryAfterSeconds = Math.max(1, (Duration.between(now, retryAt).toMillis() + 999) / 1000);
@@ -56,14 +60,31 @@ public class ChatRateLimitService {
     }
 
     private void evictExpiredUsers(Instant now) {
-        Instant cutoff = now.minus(WINDOW);
         requests.entrySet().removeIf(entry -> {
             ArrayDeque<Instant> timestamps = entry.getValue();
-            while (!timestamps.isEmpty() && !timestamps.peekFirst().isAfter(cutoff)) {
-                timestamps.removeFirst();
-            }
+            pruneExpiredRequests(timestamps, now);
             return timestamps.isEmpty();
         });
+    }
+
+    private void evictOldestUser() {
+        Integer oldestUserId = null;
+        ArrayDeque<Instant> oldestRequests = null;
+        for (Map.Entry<Integer, ArrayDeque<Instant>> entry : requests.entrySet()) {
+            ArrayDeque<Instant> candidate = entry.getValue();
+            if (oldestRequests == null || candidate.peekLast().isBefore(oldestRequests.peekLast())) {
+                oldestUserId = entry.getKey();
+                oldestRequests = candidate;
+            }
+        }
+        if (oldestUserId != null) requests.remove(oldestUserId, oldestRequests);
+    }
+
+    private void pruneExpiredRequests(ArrayDeque<Instant> timestamps, Instant now) {
+        Instant cutoff = now.minus(WINDOW);
+        while (!timestamps.isEmpty() && !timestamps.peekFirst().isAfter(cutoff)) {
+            timestamps.removeFirst();
+        }
     }
 
     public record Decision(boolean allowed, long retryAfterSeconds) {}

@@ -1,17 +1,18 @@
 package org.example.clinic.security;
 
 import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.CredentialsContainer;
 import org.springframework.security.core.userdetails.UserDetails;
 
 import java.util.Collection;
 import java.util.List;
 
-public final class ClinicPrincipal implements UserDetails {
+public final class ClinicPrincipal implements UserDetails, CredentialsContainer {
     private static final long serialVersionUID = 1L;
 
     private final Integer id;
     private final String username;
-    private final String password;
+    private String password;
     private final List<GrantedAuthority> authorities;
 
     public ClinicPrincipal(Integer id, String username, String password,
@@ -34,6 +35,11 @@ public final class ClinicPrincipal implements UserDetails {
     @Override
     public String getPassword() {
         return password;
+    }
+
+    @Override
+    public void eraseCredentials() {
+        password = null;
     }
 
     @Override

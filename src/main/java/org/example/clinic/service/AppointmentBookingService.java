@@ -1,92 +1,79 @@
 package org.example.clinic.service;
 
-import org.example.clinic.dao.AppointmentSlotDao;
+import org.example.clinic.config.ClinicTime;
+import org.example.clinic.dao.DoctorScheduleDao;
 import org.example.clinic.entity.Appointment;
-import org.example.clinic.entity.AppointmentSlot;
-import org.example.clinic.entity.AppointmentType;
 import org.example.clinic.entity.DayOfWeek;
 import org.example.clinic.entity.Doctor;
+import org.example.clinic.entity.DoctorSchedule;
 import org.example.clinic.entity.PaymentOrder;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
-import java.time.LocalTime;
-import java.util.Comparator;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
 
 @Service
 public class AppointmentBookingService {
-    private final AppointmentSlotDao slotDao;
+    private final DoctorScheduleDao scheduleDao;
     private final AppointmentService appointmentService;
     private final DoctorService doctorService;
     private final PaymentOrderService paymentOrderService;
+    private final ClinicTime clinicTime;
+    private final int horizonDays;
 
-    public AppointmentBookingService(AppointmentSlotDao slotDao, AppointmentService appointmentService,
-                                     DoctorService doctorService, PaymentOrderService paymentOrderService) {
-        this.slotDao = slotDao;
+    public AppointmentBookingService(DoctorScheduleDao scheduleDao, AppointmentService appointmentService,
+                                     DoctorService doctorService, PaymentOrderService paymentOrderService,
+                                     ClinicTime clinicTime,
+                                     @Value("${clinic.booking.horizon-days:14}") int horizonDays) {
+        this.scheduleDao = scheduleDao;
         this.appointmentService = appointmentService;
         this.doctorService = doctorService;
         this.paymentOrderService = paymentOrderService;
+        this.clinicTime = clinicTime;
+        this.horizonDays = horizonDays;
     }
 
     @Transactional
-    public PaymentOrder book(Appointment appointment, Integer slotId, LocalDate expectedDate) {
-        AppointmentSlot slot = slotDao.lockById(slotId)
+    public PaymentOrder book(Appointment appointment, Integer scheduleId, LocalDate date) {
+        DoctorSchedule schedule = scheduleDao.lockById(scheduleId)
                 .orElseThrow(() -> new IllegalArgumentException("Appointment slot not found."));
-        if (!slot.isActive()) throw new IllegalStateException("This appointment slot is no longer available.");
-        if (expectedDate == null || !slot.getSlotDate().equals(expectedDate)) {
-            throw new IllegalArgumentException("The selected slot does not match the chosen date.");
+        Doctor doctor = doctorService.findById(schedule.getDoctorId())
+                .orElseThrow(() -> new IllegalArgumentException("The selected doctor is no longer available."));
+        if (!doctor.isActive()) {
+            throw new IllegalArgumentException("The selected doctor is no longer available.");
         }
-        if (slot.getSlotDate().isBefore(LocalDate.now())
-                || (slot.getSlotDate().equals(LocalDate.now())
-                && !slot.getStartTime().isAfter(LocalTime.now()))) {
-            throw new IllegalArgumentException("This appointment slot has already passed.");
-        }
-
-        int bookedCount = slotDao.countNonCancelledAppointments(slotId);
-        if (bookedCount >= slot.getQuota()) {
-            throw new IllegalStateException("This appointment slot is full. Please choose another time.");
+        if (appointment.getSpecialization() == null
+                || doctor.getSpecialization() != appointment.getSpecialization()) {
+            throw new IllegalArgumentException("The selected doctor does not match this service.");
         }
 
-        appointment.setSlotId(slot.getId());
-        appointment.setDate(slot.getSlotDate());
-        appointment.setTime(slot.getStartTime());
-        if (appointment.getType() == AppointmentType.SPECIALIST) {
-            appointment.setDoctorId(assignDoctor(appointment.getSpecialization(), slot));
+        LocalDate today = clinicTime.today();
+        LocalDate lastBookableDate = today.plusDays(horizonDays - 1L);
+        if (date == null || date.isBefore(today) || date.isAfter(lastBookableDate)) {
+            throw new IllegalArgumentException("Please choose a date within the available booking period.");
         }
+        DayOfWeek selectedDay = DayOfWeek.valueOf(date.getDayOfWeek().name());
+        if (selectedDay != schedule.getDayOfWeek()) {
+            throw new IllegalArgumentException("This schedule is not available on the selected date.");
+        }
+        if (date.equals(today) && !schedule.getStartTime().isAfter(clinicTime.now())) {
+            throw new IllegalArgumentException("This time slot has already started. Please choose another one.");
+        }
+        if (appointmentService.hasNonCancelledPatientScheduleDate(
+                appointment.getPatientId(), scheduleId, date)) {
+            throw new IllegalStateException("You already have a booking in this time slot.");
+        }
+        if (appointmentService.countNonCancelledForScheduleDate(scheduleId, date) >= schedule.getQuota()) {
+            throw new IllegalStateException("This time slot is full. Please choose another one.");
+        }
+
+        appointment.setDoctorId(doctor.getId());
+        appointment.setScheduleId(schedule.getId());
+        appointment.setDate(date);
+        appointment.setTime(schedule.getStartTime());
+        appointment.setEndTime(schedule.getEndTime());
         appointmentService.bookAwaitingPayment(appointment);
         return paymentOrderService.createAppointmentOrder(appointment.getId());
-    }
-
-    private Integer assignDoctor(org.example.clinic.entity.Specialization specialization, AppointmentSlot slot) {
-        List<Doctor> specialistDoctors = doctorService.findAllActive().stream()
-                .filter(doctor -> doctor.getSpecialization() == specialization)
-                .toList();
-        if (specialistDoctors.isEmpty()) {
-            throw new IllegalStateException("No active doctor is available for this specialization.");
-        }
-
-        List<Integer> candidateDoctorIds = specialistDoctors.stream().map(Doctor::getId).toList();
-        DayOfWeek slotDay = DayOfWeek.valueOf(slot.getSlotDate().getDayOfWeek().name());
-        Set<Integer> scheduledDoctorIds = doctorService.findDoctorIdsWithScheduleCoveringSlot(
-                candidateDoctorIds, slotDay, slot.getStartTime(), slot.getEndTime());
-        List<Doctor> eligibleDoctors = specialistDoctors.stream()
-                .filter(doctor -> scheduledDoctorIds.contains(doctor.getId()))
-                .toList();
-        if (eligibleDoctors.isEmpty()) {
-            throw new IllegalStateException("No doctor is scheduled at this time. Please choose another slot.");
-        }
-
-        Map<Integer, Long> activeAppointmentCounts = appointmentService.countActiveByDoctorForDate(
-                slot.getSlotDate(), eligibleDoctors.stream().map(Doctor::getId).toList());
-        return eligibleDoctors.stream()
-                .min(Comparator.comparingLong((Doctor doctor) ->
-                                activeAppointmentCounts.getOrDefault(doctor.getId(), 0L))
-                        .thenComparing(Doctor::getId))
-                .orElseThrow()
-                .getId();
     }
 }

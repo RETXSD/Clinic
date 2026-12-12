@@ -29,13 +29,17 @@ spring:
       password: ""
 
 clinic:
+  timezone: ${CLINIC_TIMEZONE:Asia/Jakarta}
   security:
     login:
       max-attempts: ${CLINIC_SECURITY_LOGIN_MAX_ATTEMPTS:5}
+      max-attempts-per-ip: ${CLINIC_SECURITY_LOGIN_MAX_ATTEMPTS_PER_IP:30}
       lock-minutes: ${CLINIC_SECURITY_LOGIN_LOCK_MINUTES:15}
   chat:
     rate-limit:
       per-minute: ${CLINIC_CHAT_RATE_LIMIT_PER_MINUTE:10}
+  booking:
+    horizon-days: ${CLINIC_BOOKING_HORIZON_DAYS:14}
 
 deepseek:
   api-key: ${DEEPSEEK_API_KEY:}

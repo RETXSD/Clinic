@@ -68,7 +68,9 @@ CREATE TABLE doctor_schedules (
                                   day_of_week  ENUM('MONDAY','TUESDAY','WEDNESDAY','THURSDAY','FRIDAY','SATURDAY','SUNDAY') NOT NULL,
                                   start_time   TIME NOT NULL,
                                   end_time     TIME NOT NULL,
+                                  quota        INT UNSIGNED NOT NULL DEFAULT 10,
                                   PRIMARY KEY (id),
+                                  CONSTRAINT chk_doctor_schedule_quota CHECK (quota > 0),
                                   CONSTRAINT fk_schedule_doctor
                                       FOREIGN KEY (doctor_id) REFERENCES doctors(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
@@ -96,20 +98,6 @@ CREATE TABLE clinic_services (
                                 CONSTRAINT chk_clinic_service_price CHECK (price > 0)
 ) ENGINE=InnoDB;
 
-CREATE TABLE appointment_slots (
-                                 id          INT          NOT NULL AUTO_INCREMENT,
-                                 slot_date   DATE         NOT NULL,
-                                 start_time  TIME         NOT NULL,
-                                 end_time    TIME         NOT NULL,
-                                 quota       INT UNSIGNED NOT NULL,
-                                 is_active   BOOLEAN      NOT NULL DEFAULT TRUE,
-                                 created_at  TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                                 PRIMARY KEY (id),
-                                 UNIQUE KEY uq_appointment_slot_period (slot_date, start_time, end_time),
-                                 CONSTRAINT chk_appointment_slot_time CHECK (end_time > start_time),
-                                 CONSTRAINT chk_appointment_slot_quota CHECK (quota > 0)
-) ENGINE=InnoDB;
-
 CREATE TABLE appointments (
                               id               INT       NOT NULL AUTO_INCREMENT,
                               patient_id       INT       NOT NULL,
@@ -119,7 +107,8 @@ CREATE TABLE appointments (
                               specialization   VARCHAR(40) DEFAULT NULL,
                               date             DATE      NOT NULL,
                               time             TIME      NOT NULL,
-                              slot_id          INT       DEFAULT NULL,
+                              end_time         TIME      NULL,
+                              schedule_id      INT       NULL,
                               service_id       INT       DEFAULT NULL,
                               service_name_snapshot VARCHAR(150) DEFAULT NULL,
                               service_price_snapshot DECIMAL(10,2) DEFAULT NULL,
@@ -129,7 +118,7 @@ CREATE TABLE appointments (
                               created_at       TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
                               updated_at       TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                               PRIMARY KEY (id),
-                              KEY idx_appointments_slot_status (slot_id, status),
+                              KEY idx_appointments_schedule_date_status (schedule_id, date, status),
                               CONSTRAINT fk_appt_patient
                                   FOREIGN KEY (patient_id)      REFERENCES users(id)   ON DELETE CASCADE,
                               CONSTRAINT fk_appt_doctor
@@ -138,8 +127,8 @@ CREATE TABLE appointments (
                                   FOREIGN KEY (receptionist_id) REFERENCES users(id)   ON DELETE SET NULL,
                               CONSTRAINT fk_appt_service
                                   FOREIGN KEY (service_id) REFERENCES clinic_services(id) ON DELETE SET NULL,
-                              CONSTRAINT fk_appt_slot
-                                  FOREIGN KEY (slot_id) REFERENCES appointment_slots(id) ON DELETE RESTRICT
+                              CONSTRAINT fk_appt_schedule
+                                  FOREIGN KEY (schedule_id) REFERENCES doctor_schedules(id) ON DELETE SET NULL
 ) ENGINE=InnoDB;
 
 -- ============================================

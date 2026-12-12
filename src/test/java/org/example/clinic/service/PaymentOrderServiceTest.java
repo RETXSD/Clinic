@@ -2,7 +2,6 @@ package org.example.clinic.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import org.example.clinic.dao.AppointmentSlotDao;
 import org.example.clinic.dao.MedicalRecordDao;
 import org.example.clinic.dao.MedicineDao;
 import org.example.clinic.dao.PaymentOrderDao;

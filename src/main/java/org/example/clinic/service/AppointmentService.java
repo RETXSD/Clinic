@@ -2,12 +2,13 @@ package org.example.clinic.service;
 
 import org.example.clinic.entity.Appointment;
 import org.example.clinic.entity.AppointmentStatus;
+import org.example.clinic.dao.ScheduleDateKey;
 
-import java.util.List;
-import java.util.Optional;
 import java.time.LocalDate;
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 public interface AppointmentService {
     Appointment book(Appointment appointment);
@@ -21,7 +22,10 @@ public interface AppointmentService {
     List<Appointment> findByPatientId(Integer patientId);
     List<Appointment> findByDoctorId(Integer doctorId);
     List<Appointment> findByDateAndDoctorId(LocalDate date, Integer doctorId);
-    Map<Integer, Long> countActiveByDoctorForDate(LocalDate date, Collection<Integer> doctorIds);
+    Map<ScheduleDateKey, Long> countNonCancelledByScheduleAndDate(
+            Collection<Integer> scheduleIds, LocalDate fromDate, LocalDate toDate);
+    boolean hasNonCancelledPatientScheduleDate(Integer patientId, Integer scheduleId, LocalDate date);
+    long countNonCancelledForScheduleDate(Integer scheduleId, LocalDate date);
     List<Appointment> findByStatus(AppointmentStatus status);
     void update(Appointment appointment);
 }

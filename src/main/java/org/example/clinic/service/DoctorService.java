@@ -2,14 +2,11 @@ package org.example.clinic.service;
 
 import org.example.clinic.entity.Doctor;
 import org.example.clinic.entity.DoctorSchedule;
-import org.example.clinic.entity.DayOfWeek;
 import org.example.clinic.entity.Specialization;
 
-import java.time.LocalTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 
 public interface DoctorService {
     Doctor save(Doctor doctor);
@@ -24,7 +21,7 @@ public interface DoctorService {
     // Schedule management
     void saveSchedule(DoctorSchedule schedule);
     void deleteSchedule(Integer doctorId, Integer scheduleId);
+    void updateScheduleQuota(Integer doctorId, Integer scheduleId, Integer quota);
     List<DoctorSchedule> findSchedulesByDoctorId(Integer doctorId);
-    Set<Integer> findDoctorIdsWithScheduleCoveringSlot(Collection<Integer> doctorIds,
-                                                       DayOfWeek day, LocalTime slotStart, LocalTime slotEnd);
+    List<DoctorSchedule> findSchedulesByDoctorIds(Collection<Integer> doctorIds);
 }

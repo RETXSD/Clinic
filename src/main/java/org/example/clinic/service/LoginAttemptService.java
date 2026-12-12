@@ -8,39 +8,77 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 @Service
 public class LoginAttemptService {
     private static final Duration FAILURE_WINDOW = Duration.ofMinutes(15);
     private static final int MAX_TRACKED_KEYS = 10_000;
+    private static final int MAX_TRACKED_IPS = 10_000;
 
     private final Clock clock;
     private final int maxAttempts;
+    private final int maxAttemptsPerIp;
     private final Duration lockDuration;
     private final ConcurrentHashMap<LoginKey, AttemptState> attempts = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, AttemptState> ipAttempts = new ConcurrentHashMap<>();
 
     public LoginAttemptService(Clock clock,
                                @Value("${clinic.security.login.max-attempts:5}") int maxAttempts,
-                               @Value("${clinic.security.login.lock-minutes:15}") long lockMinutes) {
-        if (maxAttempts < 1 || lockMinutes < 1) {
+                               @Value("${clinic.security.login.lock-minutes:15}") long lockMinutes,
+                               @Value("${clinic.security.login.max-attempts-per-ip:30}") int maxAttemptsPerIp) {
+        if (maxAttempts < 1 || maxAttemptsPerIp < 1 || lockMinutes < 1) {
             throw new IllegalArgumentException("Login lock settings must be positive.");
         }
         this.clock = clock;
         this.maxAttempts = maxAttempts;
+        this.maxAttemptsPerIp = maxAttemptsPerIp;
         this.lockDuration = Duration.ofMinutes(lockMinutes);
     }
 
     public synchronized void recordFailure(String submittedEmail, String remoteAddress) {
         Instant now = clock.instant();
-        evictExpiredEntries(now);
         LoginKey key = LoginKey.of(submittedEmail, remoteAddress);
-        AttemptState state = attempts.get(key);
+        String ip = normalizeAddress(remoteAddress);
+        removeExpiredKey(attempts, key, now);
+        removeExpiredKey(ipAttempts, ip, now);
+        recordFailure(ipAttempts, ip, now, maxAttemptsPerIp, MAX_TRACKED_IPS);
+        recordFailure(attempts, key, now, maxAttempts, MAX_TRACKED_KEYS);
+    }
+
+    public synchronized boolean isLocked(String submittedEmail, String remoteAddress) {
+        Instant now = clock.instant();
+        LoginKey key = LoginKey.of(submittedEmail, remoteAddress);
+        String ip = normalizeAddress(remoteAddress);
+        boolean keyLocked = isLocked(attempts, key, now);
+        boolean ipLocked = isLocked(ipAttempts, ip, now);
+        return keyLocked || ipLocked;
+    }
+
+    public synchronized void loginSucceeded(String submittedEmail, String remoteAddress) {
+        removeExpiredKey(ipAttempts, normalizeAddress(remoteAddress), clock.instant());
+        attempts.remove(LoginKey.of(submittedEmail, remoteAddress));
+    }
+
+    public synchronized void evictExpiredEntries() {
+        Instant now = clock.instant();
+        evictExpiredEntries(attempts, now);
+        evictExpiredEntries(ipAttempts, now);
+    }
+
+    synchronized int trackedKeyCount() {
+        return attempts.size();
+    }
+
+    private <K> void recordFailure(ConcurrentHashMap<K, AttemptState> states, K key,
+                                   Instant now, int limit, int maxEntries) {
+        AttemptState state = states.get(key);
         if (state != null && state.lockedUntil != null && now.isBefore(state.lockedUntil)) return;
         if (state == null) {
-            if (attempts.size() >= MAX_TRACKED_KEYS) return;
+            makeRoomIfFull(states, now, maxEntries);
             state = new AttemptState();
-            attempts.put(key, state);
+            states.put(key, state);
         }
 
         Instant cutoff = now.minus(FAILURE_WINDOW);
@@ -48,7 +86,7 @@ public class LoginAttemptService {
             state.failures.removeFirst();
         }
         state.failures.addLast(now);
-        if (state.failures.size() >= maxAttempts) {
+        if (state.failures.size() >= limit) {
             state.failures.clear();
             state.lockedUntil = now.plus(lockDuration);
             state.expiresAt = state.lockedUntil;
@@ -57,31 +95,43 @@ public class LoginAttemptService {
         }
     }
 
-    public synchronized boolean isLocked(String submittedEmail, String remoteAddress) {
-        Instant now = clock.instant();
-        evictExpiredEntries(now);
-        LoginKey key = LoginKey.of(submittedEmail, remoteAddress);
-        AttemptState state = attempts.get(key);
-        if (state != null) return state.lockedUntil != null;
-        // Fail closed for new keys if the bounded map is saturated.
-        return attempts.size() >= MAX_TRACKED_KEYS;
+    private <K> boolean isLocked(ConcurrentHashMap<K, AttemptState> states, K key, Instant now) {
+        removeExpiredKey(states, key, now);
+        AttemptState state = states.get(key);
+        return state != null && state.lockedUntil != null;
     }
 
-    public synchronized void loginSucceeded(String submittedEmail, String remoteAddress) {
-        evictExpiredEntries(clock.instant());
-        attempts.remove(LoginKey.of(submittedEmail, remoteAddress));
+    private <K> void makeRoomIfFull(ConcurrentHashMap<K, AttemptState> states, Instant now, int maxEntries) {
+        if (states.size() < maxEntries) return;
+
+        K victimKey = null;
+        AttemptState victimState = null;
+        for (Map.Entry<K, AttemptState> entry : states.entrySet()) {
+            AttemptState candidate = entry.getValue();
+            boolean candidateLocked = candidate.lockedUntil != null && now.isBefore(candidate.lockedUntil);
+            boolean victimLocked = victimState != null
+                    && victimState.lockedUntil != null && now.isBefore(victimState.lockedUntil);
+            if (victimState == null
+                    || (victimLocked && !candidateLocked)
+                    || (victimLocked == candidateLocked && candidate.expiresAt.isBefore(victimState.expiresAt))) {
+                victimKey = entry.getKey();
+                victimState = candidate;
+            }
+        }
+        if (victimKey != null) states.remove(victimKey, victimState);
     }
 
-    public synchronized void evictExpiredEntries() {
-        evictExpiredEntries(clock.instant());
+    private <K> void removeExpiredKey(ConcurrentHashMap<K, AttemptState> states, K key, Instant now) {
+        AttemptState state = states.get(key);
+        if (state != null && !now.isBefore(state.expiresAt)) states.remove(key, state);
     }
 
-    synchronized int trackedKeyCount() {
-        return attempts.size();
+    private <K> void evictExpiredEntries(ConcurrentHashMap<K, AttemptState> states, Instant now) {
+        states.entrySet().removeIf(entry -> !now.isBefore(entry.getValue().expiresAt));
     }
 
-    private void evictExpiredEntries(Instant now) {
-        attempts.entrySet().removeIf(entry -> !now.isBefore(entry.getValue().expiresAt));
+    private static String normalizeAddress(String remoteAddress) {
+        return remoteAddress == null ? "" : remoteAddress;
     }
 
     private record LoginKey(String normalizedEmail, String remoteAddress) {

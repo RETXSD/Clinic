@@ -89,8 +89,64 @@ class LoginAttemptServiceTest {
         assertThat(service.isLocked(EMAIL, IP)).isFalse();
     }
 
+    @Test
+    void saturationEvictsTheEarliestExpiringKeyAndDoesNotLockNewKeys() {
+        MutableClock clock = new MutableClock(Instant.parse("2026-12-11T00:00:00Z"));
+        LoginAttemptService service = service(clock, 5, 20_000);
+        String earliestEmail = "earliest@example.com";
+        service.recordFailure(earliestEmail, IP);
+        clock.advance(Duration.ofSeconds(1));
+
+        for (int i = 1; i < 10_000; i++) {
+            service.recordFailure("user" + i + "@example.com", IP);
+        }
+        assertThat(service.trackedKeyCount()).isEqualTo(10_000);
+
+        assertThat(service.isLocked("new@example.com", IP)).isFalse();
+        service.recordFailure("new@example.com", IP);
+        for (int i = 0; i < 4; i++) service.recordFailure(earliestEmail, IP);
+
+        // The first key's existing failure was evicted, so four new failures do not lock it.
+        assertThat(service.isLocked(earliestEmail, IP)).isFalse();
+        assertThat(service.trackedKeyCount()).isEqualTo(10_000);
+    }
+
+    @Test
+    void thirtiethFailureAcrossDifferentEmailsLocksOnlyThatIp() {
+        LoginAttemptService service = service(
+                new MutableClock(Instant.parse("2026-12-11T00:00:00Z")), 100, 30);
+
+        for (int i = 1; i < 30; i++) {
+            service.recordFailure("person" + i + "@example.com", IP);
+        }
+        assertThat(service.isLocked("another@example.com", IP)).isFalse();
+
+        service.recordFailure("person30@example.com", IP);
+
+        assertThat(service.isLocked("another@example.com", IP)).isTrue();
+        assertThat(service.isLocked("another@example.com", "203.0.113.11")).isFalse();
+    }
+
+    @Test
+    void successfulLoginDoesNotResetThePerIpCounter() {
+        LoginAttemptService service = service(
+                new MutableClock(Instant.parse("2026-12-11T00:00:00Z")), 100, 30);
+        for (int i = 1; i < 30; i++) {
+            service.recordFailure("person" + i + "@example.com", IP);
+        }
+
+        service.loginSucceeded("valid-account@example.com", IP);
+        service.recordFailure("person30@example.com", IP);
+
+        assertThat(service.isLocked("valid-account@example.com", IP)).isTrue();
+    }
+
     private LoginAttemptService service(Clock clock) {
-        return new LoginAttemptService(clock, 5, 15);
+        return service(clock, 5, 30);
+    }
+
+    private LoginAttemptService service(Clock clock, int maxAttempts, int maxAttemptsPerIp) {
+        return new LoginAttemptService(clock, maxAttempts, 15, maxAttemptsPerIp);
     }
 
     private void failFiveTimes(LoginAttemptService service) {

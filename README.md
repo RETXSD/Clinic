@@ -81,15 +81,13 @@ Secara default aplikasi berjalan di `http://localhost:8081`. Petunjuk AI Assista
 
 ## Skrip database
 
-- `database/schema.sql` membuat struktur database untuk instalasi baru, termasuk tabel slot appointment.
+- `database/schema.sql` membuat skema final untuk instalasi baru, termasuk jadwal dokter mingguan dengan kuota pasien.
 - `database/seed.sql` disiapkan untuk data awal.
-- `database/migrations/002_commerce.sql` menambahkan perubahan fitur commerce ke database yang sudah ada. Jalankan migrasi sesuai petunjuk di [docs/SETUP.md](docs/SETUP.md).
-- `database/migrations/003_appointment_slots.sql` menambahkan slot waktu dan kuota ke database yang sudah ada; jalankan setelah migrasi `002_commerce.sql`.
-- `database/migrations/004_specialist_services.sql` menambahkan layanan konsultasi untuk spesialisasi dokter; jalankan setelah migrasi `003_appointment_slots.sql`.
+- Untuk database lama, jalankan migrasi manual satu kali dan berurutan: `002_commerce.sql`, `003_appointment_slots.sql`, `004_specialist_services.sql`, `005_doctor_schedule_slots.sql`, lalu `006_drop_appointment_slots.sql`. Lihat prasyarat dan peringatan di [docs/SETUP.md](docs/SETUP.md).
 
-Jangan menjalankan ulang migrasi yang sama ke database tanpa memeriksa isi skrip dan kondisi database terlebih dahulu. Lihat urutan dan peringatan di [docs/SETUP.md](docs/SETUP.md).
+Instalasi baru menggunakan `schema.sql` dan tidak menjalankan migrasi `003` sampai `006`. Jangan menjalankan ulang migrasi yang sudah diterapkan. Migration `006` menghapus tabel clinic-wide slots secara permanen; backup database dan jalankan pemeriksaan yang tercantum di header file sebelum menerapkannya.
 
-Setelah slot tersedia, admin dapat membuat jadwal per tanggal dari **Admin > Appointment Slots**. Pasien hanya bisa memilih slot aktif yang masih memiliki kuota.
+Admin mengatur jadwal mingguan dokter dan kuota pasien per rentang waktu. Pasien memilih layanan, lalu memilih tanggal dan rentang waktu yang tersedia dari dokter aktif dengan spesialisasi layanan tersebut. Ketersediaan ditampilkan untuk setiap jadwal dokter pada tanggal konkret dan memperhitungkan appointment yang belum dibatalkan.
 
 ## Menjaga konfigurasi lokal
 

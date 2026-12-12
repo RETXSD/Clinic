@@ -75,9 +75,7 @@ public class ClinicOfferingController {
             ClinicOffering offering = offeringService.findById(id)
                     .orElseThrow(() -> new IllegalArgumentException("Service offering not found."));
             AppointmentType serviceType = AppointmentType.valueOf(type);
-            Specialization spec = serviceType == AppointmentType.SPECIALIST
-                    && specialization != null && !specialization.isBlank()
-                    ? Specialization.valueOf(specialization) : null;
+            Specialization spec = parseSpecialization(specialization);
             validateOffering(code, name, serviceType, spec, price, durationMinutes);
 
             offering.setCode(code.trim().toUpperCase());
@@ -106,8 +104,7 @@ public class ClinicOfferingController {
                          RedirectAttributes redirect) {
         try {
             AppointmentType serviceType = AppointmentType.valueOf(type);
-            Specialization spec = serviceType == AppointmentType.SPECIALIST && specialization != null && !specialization.isBlank()
-                    ? Specialization.valueOf(specialization) : null;
+            Specialization spec = parseSpecialization(specialization);
             validateOffering(code, name, serviceType, spec, price, durationMinutes);
             offeringService.save(ClinicOffering.builder().code(code).name(name).type(serviceType)
                     .specialization(spec).description(description).price(price.setScale(0))
@@ -150,8 +147,19 @@ public class ClinicOfferingController {
                                   BigDecimal price, Integer duration) {
         if (code == null || !code.trim().matches("[A-Za-z0-9_-]{2,40}")) throw new IllegalArgumentException("Code must use 2–40 letters, numbers, dashes, or underscores.");
         if (name == null || name.isBlank() || name.length() > 150) throw new IllegalArgumentException("Enter a service name (up to 150 characters).");
-        if (type == AppointmentType.SPECIALIST && spec == null) throw new IllegalArgumentException("Choose a specialization for a consultation.");
+        if (spec == null) throw new IllegalArgumentException("Choose a specialization for this service offering.");
         if (price == null || price.signum() <= 0 || price.stripTrailingZeros().scale() > 0) throw new IllegalArgumentException("Price must be a whole Rupiah amount greater than zero.");
         if (duration == null || duration < 10 || duration > 480) throw new IllegalArgumentException("Duration must be between 10 and 480 minutes.");
+    }
+
+    private Specialization parseSpecialization(String value) {
+        if (value == null || value.isBlank()) {
+            throw new IllegalArgumentException("Choose a specialization for this service offering.");
+        }
+        try {
+            return Specialization.valueOf(value.strip());
+        } catch (IllegalArgumentException exception) {
+            throw new IllegalArgumentException("Choose a valid specialization.");
+        }
     }
 }

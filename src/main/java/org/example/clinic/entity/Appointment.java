@@ -25,9 +25,8 @@ public class Appointment {
     private Specialization specialization; // nullable
     private LocalDate date;
     private LocalTime time;
-    private Integer slotId;
-    private LocalTime slotStartTime;
-    private LocalTime slotEndTime;
+    private LocalTime endTime;
+    private Integer scheduleId;
     private AppointmentStatus status;
     private String notes;
     private LocalDateTime createdAt;
@@ -39,8 +38,8 @@ public class Appointment {
     private PaymentOrder paymentOrder;
 
     public String getDisplayTime() {
-        if (slotStartTime != null && slotEndTime != null) {
-            return slotStartTime + "–" + slotEndTime;
+        if (time != null && endTime != null) {
+            return time + "–" + endTime;
         }
         return time == null ? "—" : time.toString();
     }

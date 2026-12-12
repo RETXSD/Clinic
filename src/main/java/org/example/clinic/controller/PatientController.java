@@ -20,6 +20,7 @@ import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.List;
 
 /**
@@ -40,8 +41,8 @@ public class PatientController {
     private final DeepSeekChatService deepSeekChatService;
     private final ClinicOfferingService clinicOfferingService;
     private final PaymentOrderService paymentOrderService;
-    private final AppointmentSlotService appointmentSlotService;
     private final AppointmentBookingService appointmentBookingService;
+    private final BookableSlotService bookableSlotService;
 
     public PatientController(UserService userService,
                              AppointmentService appointmentService,
@@ -52,8 +53,8 @@ public class PatientController {
                              DeepSeekChatService deepSeekChatService,
                              ClinicOfferingService clinicOfferingService,
                              PaymentOrderService paymentOrderService,
-                             AppointmentSlotService appointmentSlotService,
-                             AppointmentBookingService appointmentBookingService) {
+                             AppointmentBookingService appointmentBookingService,
+                             BookableSlotService bookableSlotService) {
         this.userService = userService;
         this.appointmentService = appointmentService;
         this.doctorService = doctorService;
@@ -63,8 +64,8 @@ public class PatientController {
         this.deepSeekChatService = deepSeekChatService;
         this.clinicOfferingService = clinicOfferingService;
         this.paymentOrderService = paymentOrderService;
-        this.appointmentSlotService = appointmentSlotService;
         this.appointmentBookingService = appointmentBookingService;
+        this.bookableSlotService = bookableSlotService;
     }
 
     // ── Helper: resolve current user ──────────────────────────────────────────
@@ -112,15 +113,20 @@ public class PatientController {
     // ── Book appointment ──────────────────────────────────────────────────────
     @GetMapping("/appointments/book")
     public String bookForm(@AuthenticationPrincipal UserDetails ud,
-                           @RequestParam(required = false) String date,
+                           @RequestParam(required = false) Integer offeringId,
                            Model model) {
         User user = currentUser(ud);
-        LocalDate selectedDate = date == null || date.isBlank() ? LocalDate.now() : LocalDate.parse(date);
+        List<ClinicOffering> offerings = clinicOfferingService.findAllActive();
+        ClinicOffering selectedOffering = offeringId == null ? null : clinicOfferingService.findById(offeringId)
+                .filter(ClinicOffering::isActive)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        List<BookableSlot> slots = selectedOffering == null
+                ? List.of() : bookableSlotService.findBookable(selectedOffering.getSpecialization());
         model.addAttribute("user", user);
-        model.addAttribute("offerings", clinicOfferingService.findAllActive());
-        model.addAttribute("selectedDate", selectedDate);
-        model.addAttribute("minDate", LocalDate.now());
-        model.addAttribute("slots", appointmentSlotService.findBookableByDate(selectedDate));
+        model.addAttribute("offerings", offerings);
+        model.addAttribute("selectedOffering", selectedOffering);
+        model.addAttribute("slots", slots);
+        model.addAttribute("horizonDays", bookableSlotService.horizonDays());
         model.addAttribute("unreadCount", notificationService.countUnread(user.getId()));
         return "patient/book-appointment";
     }
@@ -128,8 +134,7 @@ public class PatientController {
     @PostMapping("/appointments/book")
     public String bookAppointment(@AuthenticationPrincipal UserDetails ud,
                                   @RequestParam Integer offeringId,
-                                  @RequestParam Integer slotId,
-                                  @RequestParam String date,
+                                  @RequestParam(required = false) String slot,
                                   @RequestParam(required = false) String notes,
                                   RedirectAttributes redirect) {
         User user = currentUser(ud);
@@ -141,10 +146,10 @@ public class PatientController {
             ClinicOffering offering = clinicOfferingService.findById(offeringId)
                     .filter(ClinicOffering::isActive)
                     .orElseThrow(() -> new IllegalArgumentException("This service is no longer available."));
-            LocalDate appointmentDate = LocalDate.parse(date);
             if (offering.getPrice() == null || offering.getPrice().signum() <= 0) {
                 throw new IllegalArgumentException("The service price has not been configured. Please contact the receptionist.");
             }
+            SlotSelection selection = parseSlot(slot);
             Appointment appt = Appointment.builder()
                     .patientId(user.getId())
                     .serviceId(offering.getId())
@@ -152,20 +157,19 @@ public class PatientController {
                     .servicePriceSnapshot(offering.getPrice())
                     .type(offering.getType())
                     .specialization(offering.getSpecialization())
-                    .date(appointmentDate)
                     .notes(notes)
                     .build();
-            paymentOrder = appointmentBookingService.book(appt, slotId, appointmentDate);
+            paymentOrder = appointmentBookingService.book(appt, selection.scheduleId(), selection.date());
         } catch (SecurityException | ResponseStatusException e) {
             throw e;
         } catch (IllegalArgumentException | IllegalStateException e) {
             redirect.addFlashAttribute("errorMsg", e.getMessage());
-            redirect.addAttribute("date", date);
+            redirect.addAttribute("offeringId", offeringId);
             return "redirect:/patient/appointments/book";
         } catch (Exception e) {
             log.error("Failed to book appointment", e);
             redirect.addFlashAttribute("errorMsg", "Booking failed. Please try again.");
-            redirect.addAttribute("date", date);
+            redirect.addAttribute("offeringId", offeringId);
             return "redirect:/patient/appointments/book";
         }
 
@@ -179,6 +183,26 @@ public class PatientController {
             return "redirect:/patient/transactions";
         }
     }
+
+    private SlotSelection parseSlot(String value) {
+        if (value == null || value.isBlank()) {
+            throw new IllegalArgumentException("Please choose a time slot.");
+        }
+        String[] parts = value.split("\\|", -1);
+        if (parts.length != 2 || parts[0].isBlank() || parts[1].isBlank()) {
+            throw new IllegalArgumentException("Please choose a time slot.");
+        }
+        try {
+            int scheduleId = Integer.parseInt(parts[0].strip());
+            LocalDate date = LocalDate.parse(parts[1].strip());
+            if (scheduleId < 1) throw new IllegalArgumentException("Please choose a time slot.");
+            return new SlotSelection(scheduleId, date);
+        } catch (NumberFormatException | DateTimeParseException exception) {
+            throw new IllegalArgumentException("Please choose a time slot.");
+        }
+    }
+
+    private record SlotSelection(Integer scheduleId, LocalDate date) {}
 
     // ── Cancel appointment ────────────────────────────────────────────────────
     @PostMapping("/appointments/{id}/cancel")

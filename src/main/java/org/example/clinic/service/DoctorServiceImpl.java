@@ -1,8 +1,8 @@
 package org.example.clinic.service;
 
+import org.example.clinic.config.ClinicTime;
 import org.example.clinic.dao.DoctorDao;
 import org.example.clinic.dao.DoctorScheduleDao;
-import org.example.clinic.entity.DayOfWeek;
 import org.example.clinic.entity.Doctor;
 import org.example.clinic.entity.DoctorSchedule;
 import org.example.clinic.entity.Specialization;
@@ -10,21 +10,21 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.time.LocalTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 
 @Service
 public class DoctorServiceImpl implements DoctorService {
 
     private final DoctorDao doctorDao;
     private final DoctorScheduleDao scheduleDao;
+    private final ClinicTime clinicTime;
 
-    public DoctorServiceImpl(DoctorDao doctorDao, DoctorScheduleDao scheduleDao) {
+    public DoctorServiceImpl(DoctorDao doctorDao, DoctorScheduleDao scheduleDao, ClinicTime clinicTime) {
         this.doctorDao = doctorDao;
         this.scheduleDao = scheduleDao;
+        this.clinicTime = clinicTime;
     }
 
     @Override
@@ -77,18 +77,18 @@ public class DoctorServiceImpl implements DoctorService {
         if (schedule.getDayOfWeek() == null) {
             throw new IllegalArgumentException("Choose a valid day of the week.");
         }
+        validateQuota(schedule.getQuota());
         if (!schedule.getEndTime().isAfter(schedule.getStartTime())) {
             throw new IllegalArgumentException("End time must be after start time.");
         }
 
         List<DoctorSchedule> sameDaySchedules = scheduleDao.findByDoctorIdAndDay(
                 schedule.getDoctorId(), schedule.getDayOfWeek());
-        boolean overlapsOrTouches = sameDaySchedules.stream().anyMatch(existing ->
-                !schedule.getStartTime().isAfter(existing.getEndTime())
-                        && !existing.getStartTime().isAfter(schedule.getEndTime()));
-        if (overlapsOrTouches) {
-            throw new IllegalArgumentException(
-                    "This schedule overlaps or touches an existing row. Edit the existing row to create one longer schedule.");
+        boolean overlaps = sameDaySchedules.stream().anyMatch(existing ->
+                schedule.getStartTime().isBefore(existing.getEndTime())
+                        && existing.getStartTime().isBefore(schedule.getEndTime()));
+        if (overlaps) {
+            throw new IllegalArgumentException("This schedule overlaps an existing time range for that day.");
         }
         scheduleDao.save(schedule);
     }
@@ -101,7 +101,22 @@ public class DoctorServiceImpl implements DoctorService {
         if (!doctorId.equals(schedule.getDoctorId())) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
+        if (scheduleDao.countUpcomingAppointments(scheduleId, clinicTime.today()) > 0) {
+            throw new IllegalStateException("This schedule has upcoming appointments and cannot be deleted.");
+        }
         scheduleDao.deleteById(scheduleId);
+    }
+
+    @Override
+    public void updateScheduleQuota(Integer doctorId, Integer scheduleId, Integer quota) {
+        requireDoctor(doctorId);
+        validateQuota(quota);
+        DoctorSchedule schedule = scheduleDao.findById(scheduleId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        if (!doctorId.equals(schedule.getDoctorId())) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        }
+        scheduleDao.updateQuota(scheduleId, quota);
     }
 
     @Override
@@ -111,14 +126,18 @@ public class DoctorServiceImpl implements DoctorService {
     }
 
     @Override
-    public Set<Integer> findDoctorIdsWithScheduleCoveringSlot(Collection<Integer> doctorIds,
-                                                             DayOfWeek day, LocalTime slotStart,
-                                                             LocalTime slotEnd) {
-        return scheduleDao.findDoctorIdsWithScheduleCoveringSlot(doctorIds, day, slotStart, slotEnd);
+    public List<DoctorSchedule> findSchedulesByDoctorIds(Collection<Integer> doctorIds) {
+        return scheduleDao.findByDoctorIds(doctorIds);
     }
 
     private void requireDoctor(Integer doctorId) {
         doctorDao.findById(doctorId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+    }
+
+    private void validateQuota(Integer quota) {
+        if (quota == null || quota < 1 || quota > 500) {
+            throw new IllegalArgumentException("Patients per time range must be between 1 and 500.");
+        }
     }
 }

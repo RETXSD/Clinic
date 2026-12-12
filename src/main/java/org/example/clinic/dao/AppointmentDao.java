@@ -4,7 +4,6 @@ import org.example.clinic.entity.Appointment;
 import org.example.clinic.entity.AppointmentStatus;
 
 import java.time.LocalDate;
-import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 
@@ -16,7 +15,10 @@ public interface AppointmentDao extends GenericDao<Appointment, Integer> {
     List<Appointment> findByDoctorId(Integer doctorId);
     List<Appointment> findByStatus(AppointmentStatus status);
     List<Appointment> findByDateAndDoctorId(LocalDate date, Integer doctorId);
-    Map<Integer, Long> countActiveByDoctorForDate(LocalDate date, Collection<Integer> doctorIds);
+    Map<ScheduleDateKey, Long> countNonCancelledByScheduleAndDate(
+            java.util.Collection<Integer> scheduleIds, LocalDate fromDate, LocalDate toDate);
+    boolean existsNonCancelledForPatientScheduleDate(Integer patientId, Integer scheduleId, LocalDate date);
+    long countNonCancelledForScheduleDate(Integer scheduleId, LocalDate date);
     List<Appointment> findAll();
     void updateStatus(Integer id, AppointmentStatus status);
 }

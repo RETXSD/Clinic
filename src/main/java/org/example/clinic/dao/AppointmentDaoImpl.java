@@ -5,7 +5,6 @@ import org.example.clinic.entity.AppointmentStatus;
 import org.example.clinic.entity.AppointmentType;
 import org.example.clinic.entity.Specialization;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.ResultSetExtractor;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.jdbc.support.KeyHolder;
@@ -21,7 +20,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -46,8 +45,7 @@ public class AppointmentDaoImpl implements AppointmentDao {
         try {
             doctorName = rs.getString("doctor_name");
         } catch (java.sql.SQLException ignored) {}
-        Time slotStartTime = rs.getTime("slot_start_time");
-        Time slotEndTime = rs.getTime("slot_end_time");
+        Time endTime = rs.getTime("end_time");
 
         return Appointment.builder()
                 .id(rs.getInt("id"))
@@ -61,9 +59,8 @@ public class AppointmentDaoImpl implements AppointmentDao {
                 .specialization(spec != null ? Specialization.valueOf(spec) : null)
                 .date(rs.getDate("date").toLocalDate())
                 .time(rs.getTime("time").toLocalTime())
-                .slotId(rs.getObject("slot_id") != null ? rs.getInt("slot_id") : null)
-                .slotStartTime(slotStartTime != null ? slotStartTime.toLocalTime() : null)
-                .slotEndTime(slotEndTime != null ? slotEndTime.toLocalTime() : null)
+                .endTime(endTime != null ? endTime.toLocalTime() : null)
+                .scheduleId(rs.getObject("schedule_id") != null ? rs.getInt("schedule_id") : null)
                 .status(AppointmentStatus.valueOf(rs.getString("status")))
                 .notes(rs.getString("notes"))
                 .createdAt(rs.getTimestamp("created_at").toLocalDateTime())
@@ -78,8 +75,8 @@ public class AppointmentDaoImpl implements AppointmentDao {
         String sql = """
             INSERT INTO appointments
               (patient_id, doctor_id, receptionist_id, service_id, service_name_snapshot, service_price_snapshot,
-               type, specialization, date, time, slot_id, status, notes)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
+               type, specialization, date, time, end_time, schedule_id, status, notes)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
             """;
         KeyHolder kh = new GeneratedKeyHolder();
         jdbc.update(con -> {
@@ -94,9 +91,10 @@ public class AppointmentDaoImpl implements AppointmentDao {
             if (a.getSpecialization() != null) ps.setString(8, a.getSpecialization().name()); else ps.setNull(8, Types.VARCHAR);
             ps.setDate(9, Date.valueOf(a.getDate()));
             ps.setTime(10, Time.valueOf(a.getTime()));
-            if (a.getSlotId() != null) ps.setInt(11, a.getSlotId()); else ps.setNull(11, Types.INTEGER);
-            ps.setString(12, a.getStatus().name());
-            ps.setString(13, a.getNotes());
+            if (a.getEndTime() != null) ps.setTime(11, Time.valueOf(a.getEndTime())); else ps.setNull(11, Types.TIME);
+            if (a.getScheduleId() != null) ps.setInt(12, a.getScheduleId()); else ps.setNull(12, Types.INTEGER);
+            ps.setString(13, a.getStatus().name());
+            ps.setString(14, a.getNotes());
             return ps;
         }, kh);
         a.setId(kh.getKey().intValue());
@@ -106,13 +104,14 @@ public class AppointmentDaoImpl implements AppointmentDao {
     public void update(Appointment a) {
         jdbc.update("""
             UPDATE appointments SET doctor_id=?, receptionist_id=?, service_id=?, service_name_snapshot=?,
-              service_price_snapshot=?, type=?, specialization=?, date=?, time=?, slot_id=?, status=?, notes=? WHERE id=?
+              service_price_snapshot=?, type=?, specialization=?, date=?, time=?, end_time=?, schedule_id=?, status=?, notes=? WHERE id=?
             """,
                 a.getDoctorId(), a.getReceptionistId(), a.getServiceId(), a.getServiceNameSnapshot(),
                 a.getServicePriceSnapshot(), a.getType().name(),
                 a.getSpecialization() != null ? a.getSpecialization().name() : null,
                 Date.valueOf(a.getDate()), Time.valueOf(a.getTime()),
-                a.getSlotId(), a.getStatus().name(), a.getNotes(), a.getId());
+                a.getEndTime() != null ? Time.valueOf(a.getEndTime()) : null,
+                a.getScheduleId(), a.getStatus().name(), a.getNotes(), a.getId());
     }
 
     @Override
@@ -123,12 +122,10 @@ public class AppointmentDaoImpl implements AppointmentDao {
     @Override
     public Optional<Appointment> findById(Integer id) {
         String sql = """
-            SELECT a.*, u.name AS patient_name, d.name AS doctor_name,
-                   s.start_time AS slot_start_time, s.end_time AS slot_end_time
+            SELECT a.*, u.name AS patient_name, d.name AS doctor_name
             FROM appointments a
             LEFT JOIN users u ON a.patient_id = u.id
             LEFT JOIN doctors d ON a.doctor_id = d.id
-            LEFT JOIN appointment_slots s ON a.slot_id = s.id
             WHERE a.id=?
             """;
         return jdbc.query(sql, rowMapper, id).stream().findFirst();
@@ -137,12 +134,10 @@ public class AppointmentDaoImpl implements AppointmentDao {
     @Override
     public List<Appointment> findAll() {
         String sql = """
-            SELECT a.*, u.name AS patient_name, d.name AS doctor_name,
-                   s.start_time AS slot_start_time, s.end_time AS slot_end_time
+            SELECT a.*, u.name AS patient_name, d.name AS doctor_name
             FROM appointments a
             LEFT JOIN users u ON a.patient_id = u.id
             LEFT JOIN doctors d ON a.doctor_id = d.id
-            LEFT JOIN appointment_slots s ON a.slot_id = s.id
             ORDER BY a.date DESC, a.time DESC
             """;
         return jdbc.query(sql, rowMapper);
@@ -151,12 +146,10 @@ public class AppointmentDaoImpl implements AppointmentDao {
     @Override
     public List<Appointment> findByPatientId(Integer patientId) {
         String sql = """
-            SELECT a.*, u.name AS patient_name, d.name AS doctor_name,
-                   s.start_time AS slot_start_time, s.end_time AS slot_end_time
+            SELECT a.*, u.name AS patient_name, d.name AS doctor_name
             FROM appointments a
             LEFT JOIN users u ON a.patient_id = u.id
             LEFT JOIN doctors d ON a.doctor_id = d.id
-            LEFT JOIN appointment_slots s ON a.slot_id = s.id
             WHERE a.patient_id=?
             ORDER BY a.date DESC
             """;
@@ -166,12 +159,10 @@ public class AppointmentDaoImpl implements AppointmentDao {
     @Override
     public List<Appointment> findByDoctorId(Integer doctorId) {
         String sql = """
-            SELECT a.*, u.name AS patient_name, d.name AS doctor_name,
-                   s.start_time AS slot_start_time, s.end_time AS slot_end_time
+            SELECT a.*, u.name AS patient_name, d.name AS doctor_name
             FROM appointments a
             LEFT JOIN users u ON a.patient_id = u.id
             LEFT JOIN doctors d ON a.doctor_id = d.id
-            LEFT JOIN appointment_slots s ON a.slot_id = s.id
             WHERE a.doctor_id=?
             ORDER BY a.date DESC
             """;
@@ -181,12 +172,10 @@ public class AppointmentDaoImpl implements AppointmentDao {
     @Override
     public List<Appointment> findByStatus(AppointmentStatus status) {
         String sql = """
-            SELECT a.*, u.name AS patient_name, d.name AS doctor_name,
-                   s.start_time AS slot_start_time, s.end_time AS slot_end_time
+            SELECT a.*, u.name AS patient_name, d.name AS doctor_name
             FROM appointments a
             LEFT JOIN users u ON a.patient_id = u.id
             LEFT JOIN doctors d ON a.doctor_id = d.id
-            LEFT JOIN appointment_slots s ON a.slot_id = s.id
             WHERE a.status=?
             ORDER BY a.date ASC
             """;
@@ -196,12 +185,10 @@ public class AppointmentDaoImpl implements AppointmentDao {
     @Override
     public List<Appointment> findByDateAndDoctorId(LocalDate date, Integer doctorId) {
         String sql = """
-            SELECT a.*, u.name AS patient_name, d.name AS doctor_name,
-                   s.start_time AS slot_start_time, s.end_time AS slot_end_time
+            SELECT a.*, u.name AS patient_name, d.name AS doctor_name
             FROM appointments a
             LEFT JOIN users u ON a.patient_id = u.id
             LEFT JOIN doctors d ON a.doctor_id = d.id
-            LEFT JOIN appointment_slots s ON a.slot_id = s.id
             WHERE a.date=? AND a.doctor_id=?
             ORDER BY a.time ASC
             """;
@@ -209,20 +196,41 @@ public class AppointmentDaoImpl implements AppointmentDao {
     }
 
     @Override
-    public Map<Integer, Long> countActiveByDoctorForDate(LocalDate date, Collection<Integer> doctorIds) {
-        if (doctorIds == null || doctorIds.isEmpty()) return Map.of();
+    public Map<ScheduleDateKey, Long> countNonCancelledByScheduleAndDate(
+            Collection<Integer> scheduleIds, LocalDate fromDate, LocalDate toDate) {
+        if (scheduleIds == null || scheduleIds.isEmpty()) return Map.of();
 
-        String placeholders = String.join(",", Collections.nCopies(doctorIds.size(), "?"));
-        String sql = "SELECT doctor_id, COUNT(*) AS appointment_count FROM appointments "
-                + "WHERE doctor_id IN (" + placeholders + ") AND date=? AND status <> 'CANCELLED' "
-                + "GROUP BY doctor_id";
-        List<Object> parameters = new ArrayList<>(doctorIds);
-        parameters.add(Date.valueOf(date));
-        return jdbc.query(sql, (ResultSetExtractor<Map<Integer, Long>>) rs -> {
-            Map<Integer, Long> counts = new HashMap<>();
-            while (rs.next()) counts.put(rs.getInt("doctor_id"), rs.getLong("appointment_count"));
+        String placeholders = String.join(",", Collections.nCopies(scheduleIds.size(), "?"));
+        String sql = "SELECT schedule_id, date AS appointment_date, COUNT(*) AS appointment_count "
+                + "FROM appointments WHERE schedule_id IN (" + placeholders + ") "
+                + "AND date BETWEEN ? AND ? AND status <> 'CANCELLED' GROUP BY schedule_id, date";
+        List<Object> parameters = new ArrayList<>(scheduleIds);
+        parameters.add(Date.valueOf(fromDate));
+        parameters.add(Date.valueOf(toDate));
+        return jdbc.query(sql, rs -> {
+            Map<ScheduleDateKey, Long> counts = new LinkedHashMap<>();
+            while (rs.next()) {
+                counts.put(new ScheduleDateKey(rs.getInt("schedule_id"),
+                        rs.getDate("appointment_date").toLocalDate()), rs.getLong("appointment_count"));
+            }
             return counts;
         }, parameters.toArray());
+    }
+
+    @Override
+    public boolean existsNonCancelledForPatientScheduleDate(Integer patientId, Integer scheduleId, LocalDate date) {
+        Long count = jdbc.queryForObject("SELECT COUNT(*) FROM appointments "
+                        + "WHERE patient_id=? AND schedule_id=? AND date=? AND status <> 'CANCELLED'",
+                Long.class, patientId, scheduleId, Date.valueOf(date));
+        return count != null && count > 0;
+    }
+
+    @Override
+    public long countNonCancelledForScheduleDate(Integer scheduleId, LocalDate date) {
+        Long count = jdbc.queryForObject("SELECT COUNT(*) FROM appointments "
+                        + "WHERE schedule_id=? AND date=? AND status <> 'CANCELLED'",
+                Long.class, scheduleId, Date.valueOf(date));
+        return count == null ? 0 : count;
     }
 
     @Override

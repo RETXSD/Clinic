@@ -102,7 +102,8 @@ class AdminDoctorScheduleControllerTest {
         mockMvc.perform(get(SCHEDULES_URL).with(admin()))
                 .andExpect(status().isOk())
                 .andExpect(view().name("admin/doctor-schedules"))
-                .andExpect(model().attribute("schedules", List.of(monday, tuesdayEarly, tuesdayLate)));
+                .andExpect(model().attribute("schedules", List.of(monday, tuesdayEarly, tuesdayLate)))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Patients per time range")));
     }
 
     @Test
@@ -123,7 +124,8 @@ class AdminDoctorScheduleControllerTest {
                         .with(admin()).with(csrf())
                         .param("dayOfWeek", "monday")
                         .param("startTime", "09:15")
-                        .param("endTime", "12:30:45"))
+                        .param("endTime", "12:30:45")
+                        .param("quota", "12"))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl(SCHEDULES_URL))
                 .andExpect(flash().attribute("successMsg", "Doctor schedule added."));
@@ -135,6 +137,7 @@ class AdminDoctorScheduleControllerTest {
         assertThat(captor.getValue().getDayOfWeek()).isEqualTo(DayOfWeek.MONDAY);
         assertThat(captor.getValue().getStartTime()).isEqualTo(LocalTime.of(9, 15));
         assertThat(captor.getValue().getEndTime()).isEqualTo(LocalTime.of(12, 30, 45));
+        assertThat(captor.getValue().getQuota()).isEqualTo(12);
     }
 
     @ParameterizedTest
@@ -149,7 +152,8 @@ class AdminDoctorScheduleControllerTest {
                         .with(admin()).with(csrf())
                         .param("dayOfWeek", day)
                         .param("startTime", start)
-                        .param("endTime", end))
+                        .param("endTime", end)
+                        .param("quota", "10"))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl(SCHEDULES_URL))
                 .andExpect(flash().attributeExists("errorMsg"));
@@ -203,6 +207,64 @@ class AdminDoctorScheduleControllerTest {
     }
 
     @Test
+    void deleteWithUpcomingAppointmentsShowsTheBusinessMessage() throws Exception {
+        doThrow(new IllegalStateException("This schedule has upcoming appointments and cannot be deleted."))
+                .when(doctorService).deleteSchedule(DOCTOR_ID, 27);
+
+        mockMvc.perform(post(SCHEDULES_URL + "/27/delete").with(admin()).with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl(SCHEDULES_URL))
+                .andExpect(flash().attribute("errorMsg",
+                        "This schedule has upcoming appointments and cannot be deleted."));
+    }
+
+    @Test
+    void updateQuotaEndpointSavesAndShowsSuccess() throws Exception {
+        mockMvc.perform(post(SCHEDULES_URL + "/27/quota").with(admin()).with(csrf())
+                        .param("quota", "18"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl(SCHEDULES_URL))
+                .andExpect(flash().attribute("successMsg", "Schedule quota updated."));
+
+        verify(doctorService).updateScheduleQuota(DOCTOR_ID, 27, 18);
+    }
+
+    @Test
+    void invalidQuotaIsFlashedOnUpdateEndpoint() throws Exception {
+        doThrow(new IllegalArgumentException("Patients per time range must be between 1 and 500."))
+                .when(doctorService).updateScheduleQuota(DOCTOR_ID, 27, 501);
+
+        mockMvc.perform(post(SCHEDULES_URL + "/27/quota").with(admin()).with(csrf())
+                        .param("quota", "501"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl(SCHEDULES_URL))
+                .andExpect(flash().attribute("errorMsg", "Patients per time range must be between 1 and 500."));
+    }
+
+    @Test
+    void updateQuotaEndpointIsAdminOnly() throws Exception {
+        mockMvc.perform(post(SCHEDULES_URL + "/27/quota")
+                        .with(user("doctor@example.com").roles("DOCTOR")).with(csrf())
+                        .param("quota", "18"))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post(SCHEDULES_URL + "/27/quota")
+                        .with(user("patient@example.com").roles("PATIENT")).with(csrf())
+                        .param("quota", "18"))
+                .andExpect(status().isForbidden());
+
+        verify(doctorService, never()).updateScheduleQuota(DOCTOR_ID, 27, 18);
+    }
+
+    @Test
+    void updateQuotaPostWithoutCsrfIsRejected() throws Exception {
+        mockMvc.perform(post(SCHEDULES_URL + "/27/quota").with(admin())
+                        .param("quota", "18"))
+                .andExpect(status().isForbidden());
+
+        verify(doctorService, never()).updateScheduleQuota(DOCTOR_ID, 27, 18);
+    }
+
+    @Test
     void doctorRoleIsDeniedOnAllScheduleEndpoints() throws Exception {
         mockMvc.perform(get(SCHEDULES_URL).with(user("doctor@example.com").roles("DOCTOR")))
                 .andExpect(status().isForbidden());
@@ -252,6 +314,6 @@ class AdminDoctorScheduleControllerTest {
 
     private DoctorSchedule schedule(Integer id, DayOfWeek day, String start, String end) {
         return DoctorSchedule.builder().id(id).doctorId(DOCTOR_ID).dayOfWeek(day)
-                .startTime(LocalTime.parse(start)).endTime(LocalTime.parse(end)).build();
+                .startTime(LocalTime.parse(start)).endTime(LocalTime.parse(end)).quota(10).build();
     }
 }

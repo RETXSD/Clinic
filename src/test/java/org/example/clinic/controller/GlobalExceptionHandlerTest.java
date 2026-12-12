@@ -8,7 +8,7 @@ import org.example.clinic.entity.User;
 import org.example.clinic.security.ClinicPrincipal;
 import org.example.clinic.service.AppointmentBookingService;
 import org.example.clinic.service.AppointmentService;
-import org.example.clinic.service.AppointmentSlotService;
+import org.example.clinic.service.BookableSlotService;
 import org.example.clinic.service.ClinicOfferingService;
 import org.example.clinic.service.DeepSeekChatService;
 import org.example.clinic.service.ChatRateLimitService;
@@ -85,7 +85,7 @@ class GlobalExceptionHandlerTest {
     @MockBean
     private PaymentOrderService paymentOrderService;
     @MockBean
-    private AppointmentSlotService appointmentSlotService;
+    private BookableSlotService bookableSlotService;
     @MockBean
     private AppointmentBookingService appointmentBookingService;
 
@@ -150,9 +150,8 @@ class GlobalExceptionHandlerTest {
 
         mockMvc.perform(post("/patient/appointments/book")
                         .param("offeringId", "2")
-                        .param("slotId", "6")
-                        .param("date", "2035-04-05"))
-                .andExpect(redirectedUrl("/patient/appointments/book?date=2035-04-05"))
+                        .param("slot", "6|2035-04-05"))
+                .andExpect(redirectedUrl("/patient/appointments/book?offeringId=2"))
                 .andExpect(flash().attribute("errorMsg", "Booking failed. Please try again."));
     }
 
@@ -163,9 +162,8 @@ class GlobalExceptionHandlerTest {
 
         mockMvc.perform(post("/patient/appointments/book")
                         .param("offeringId", "2")
-                        .param("slotId", "6")
-                        .param("date", "2035-04-05"))
-                .andExpect(redirectedUrl("/patient/appointments/book?date=2035-04-05"))
+                        .param("slot", "6|2035-04-05"))
+                .andExpect(redirectedUrl("/patient/appointments/book?offeringId=2"))
                 .andExpect(flash().attribute("errorMsg", "This service is no longer available."));
     }
 
@@ -182,8 +180,7 @@ class GlobalExceptionHandlerTest {
 
         mockMvc.perform(post("/patient/appointments/book")
                         .param("offeringId", "2")
-                        .param("slotId", "6")
-                        .param("date", "2035-04-05"))
+                        .param("slot", "6|2035-04-05"))
                 .andExpect(redirectedUrl("/patient/transactions"))
                 .andExpect(flash().attribute("errorMsg",
                         "Your appointment is saved, but payment could not be started. Retry it from Transactions."));

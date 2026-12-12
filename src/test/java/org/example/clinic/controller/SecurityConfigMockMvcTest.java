@@ -8,8 +8,8 @@ import org.example.clinic.entity.Role;
 import org.example.clinic.entity.Specialization;
 import org.example.clinic.entity.User;
 import org.example.clinic.service.AppointmentBookingService;
+import org.example.clinic.service.BookableSlotService;
 import org.example.clinic.service.AppointmentService;
-import org.example.clinic.service.AppointmentSlotService;
 import org.example.clinic.service.ClinicOfferingService;
 import org.example.clinic.service.ClinicUserDetailsService;
 import org.example.clinic.service.DeepSeekChatService;
@@ -31,7 +31,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.Import;
-import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -63,7 +62,6 @@ import static org.mockito.Mockito.doThrow;
         controllers = {
                 AuthController.class,
                 AdminController.class,
-                AppointmentSlotController.class,
                 DoctorController.class,
                 PatientController.class,
                 ReceptionistController.class,
@@ -102,9 +100,9 @@ class SecurityConfigMockMvcTest {
     @MockBean
     private PaymentOrderService paymentOrderService;
     @MockBean
-    private AppointmentSlotService appointmentSlotService;
-    @MockBean
     private AppointmentBookingService appointmentBookingService;
+    @MockBean
+    private BookableSlotService bookableSlotService;
     @MockBean
     private MedicineService medicineService;
     @MockBean
@@ -307,55 +305,6 @@ class SecurityConfigMockMvcTest {
                 .andExpect(status().is3xxRedirection())
                 .andExpect(flash().attribute("errorMsg",
                         "The appointment has not been paid or has already been completed."));
-    }
-
-    @org.junit.jupiter.api.Test
-    void unexpectedAppointmentSlotDataFailureShowsGenericMessage() throws Exception {
-        doThrow(new DataAccessResourceFailureException("private database detail"))
-                .when(appointmentSlotService).create(any(), any(), any(), anyInt());
-
-        mockMvc.perform(post("/admin/appointment-slots/new")
-                        .with(user("admin@example.com").roles("ADMIN"))
-                        .with(csrf())
-                        .param("date", "2026-12-15")
-                        .param("startTime", "08:00")
-                        .param("endTime", "08:30")
-                        .param("quota", "10"))
-                .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("/admin/appointment-slots"))
-                .andExpect(flash().attribute("errorMsg", FlashMessages.GENERIC_FALLBACK));
-    }
-
-    @org.junit.jupiter.api.Test
-    void appointmentSlotNumberFormatFailureShowsNumberMessage() throws Exception {
-        doThrow(new NumberFormatException("For input string: private"))
-                .when(appointmentSlotService).create(any(), any(), any(), anyInt());
-
-        mockMvc.perform(post("/admin/appointment-slots/new")
-                        .with(user("admin@example.com").roles("ADMIN"))
-                        .with(csrf())
-                        .param("date", "2026-12-15")
-                        .param("startTime", "08:00")
-                        .param("endTime", "08:30")
-                        .param("quota", "10"))
-                .andExpect(status().is3xxRedirection())
-                .andExpect(flash().attribute("errorMsg", "Please enter a valid number."));
-    }
-
-    @org.junit.jupiter.api.Test
-    void appointmentSlotUserFacingStateMessageIsPreserved() throws Exception {
-        doThrow(new IllegalStateException("The quota cannot be below current bookings."))
-                .when(appointmentSlotService).create(any(), any(), any(), anyInt());
-
-        mockMvc.perform(post("/admin/appointment-slots/new")
-                        .with(user("admin@example.com").roles("ADMIN"))
-                        .with(csrf())
-                        .param("date", "2026-12-15")
-                        .param("startTime", "08:00")
-                        .param("endTime", "08:30")
-                        .param("quota", "10"))
-                .andExpect(status().is3xxRedirection())
-                .andExpect(flash().attribute("errorMsg", "The quota cannot be below current bookings."));
     }
 
     @org.junit.jupiter.api.Test

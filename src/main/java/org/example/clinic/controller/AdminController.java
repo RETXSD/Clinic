@@ -170,6 +170,7 @@ public class AdminController {
                                        @RequestParam(required = false) String dayOfWeek,
                                        @RequestParam(required = false) String startTime,
                                        @RequestParam(required = false) String endTime,
+                                       @RequestParam(required = false) String quota,
                                        RedirectAttributes redirect) {
         try {
             DoctorSchedule schedule = DoctorSchedule.builder()
@@ -177,6 +178,7 @@ public class AdminController {
                     .dayOfWeek(parseDayOfWeek(dayOfWeek))
                     .startTime(parseTime(startTime, "Start time"))
                     .endTime(parseTime(endTime, "End time"))
+                    .quota(parseQuota(quota))
                     .build();
             doctorService.saveSchedule(schedule);
             redirect.addFlashAttribute("successMsg", "Doctor schedule added.");
@@ -191,6 +193,25 @@ public class AdminController {
         return "redirect:/admin/doctors/" + id + "/schedules";
     }
 
+    @PostMapping("/doctors/{id}/schedules/{scheduleId}/quota")
+    public String updateDoctorScheduleQuota(@PathVariable Integer id,
+                                            @PathVariable Integer scheduleId,
+                                            @RequestParam(required = false) String quota,
+                                            RedirectAttributes redirect) {
+        try {
+            doctorService.updateScheduleQuota(id, scheduleId, parseQuota(quota));
+            redirect.addFlashAttribute("successMsg", "Schedule quota updated.");
+        } catch (SecurityException | ResponseStatusException exception) {
+            throw exception;
+        } catch (IllegalArgumentException exception) {
+            redirect.addFlashAttribute("errorMsg", exception.getMessage());
+        } catch (Exception exception) {
+            log.error("Failed to update quota for schedule {} and doctor {}", scheduleId, id, exception);
+            redirect.addFlashAttribute("errorMsg", "Could not update the schedule quota. Please try again.");
+        }
+        return "redirect:/admin/doctors/" + id + "/schedules";
+    }
+
     @PostMapping("/doctors/{id}/schedules/{scheduleId}/delete")
     public String deleteDoctorSchedule(@PathVariable Integer id,
                                        @PathVariable Integer scheduleId,
@@ -200,6 +221,8 @@ public class AdminController {
             redirect.addFlashAttribute("successMsg", "Doctor schedule deleted.");
         } catch (SecurityException | ResponseStatusException exception) {
             throw exception;
+        } catch (IllegalStateException exception) {
+            redirect.addFlashAttribute("errorMsg", exception.getMessage());
         } catch (Exception exception) {
             log.error("Failed to delete schedule {} for doctor {}", scheduleId, id, exception);
             redirect.addFlashAttribute("errorMsg", "Could not delete the schedule. Please try again.");
@@ -222,6 +245,15 @@ public class AdminController {
             return LocalTime.parse(value.strip());
         } catch (DateTimeParseException exception) {
             throw new IllegalArgumentException(fieldName + " must use HH:mm or HH:mm:ss format.");
+        }
+    }
+
+    private Integer parseQuota(String value) {
+        if (value == null || value.isBlank()) return null;
+        try {
+            return Integer.valueOf(value.strip());
+        } catch (NumberFormatException exception) {
+            throw new IllegalArgumentException("Patients per time range must be a whole number between 1 and 500.");
         }
     }
 

@@ -39,8 +39,7 @@ The `target/`, `.idea/`, and `.venv/` folders contain build output or local conf
 For web pages, the flow usually looks like this:
 
 ```text
-Browser -> Controller -> Service -> DAO -> Database
-                           <- data/response <-
+Browser -> Controller -> Service -> DAO -> Database<- data/response <-
 ```
 
 - `controller` handles URLs and forms, and selects a page or response.

@@ -1,61 +1,61 @@
 # Clinic
 
-Aplikasi klinik berbasis Spring Boot, Thymeleaf, dan MySQL.
+A clinic application built with Spring Boot, Thymeleaf, and MySQL.
 
-## Peta folder
+## Folder structure
 
 ```text
 Clinic/
-|-- database/                 # Skema, data awal, dan migrasi SQL
+|-- database/                 # Schema, initial data, and SQL migrations
 |   `-- migrations/
-|-- docs/                     # Dokumen desain, tugas kuliah, dan contoh
-|-- scripts/                  # Script bantu untuk pekerjaan proyek
+|-- docs/                     # Design documents, coursework, and examples
+|-- scripts/                  # Helper scripts for project work
 |-- src/
 |   |-- main/
 |   |   |-- java/org/example/clinic/
-|   |   |   |-- config/       # Konfigurasi Spring dan keamanan
-|   |   |   |-- controller/   # Menerima request dan menyiapkan response
-|   |   |   |-- dao/          # Akses dan query ke database
-|   |   |   |-- entity/       # Representasi data/domain aplikasi
-|   |   |   |-- factory/      # Pembuatan objek melalui pola Factory
-|   |   |   |-- observer/     # Pemberitahuan perubahan melalui pola Observer
-|   |   |   |-- service/      # Aturan dan alur bisnis
-|   |   |   `-- util/         # Utilitas teknis umum
+|   |   |   |-- config/       # Spring and security configuration
+|   |   |   |-- controller/   # Handles requests and prepares responses
+|   |   |   |-- dao/          # Database access and queries
+|   |   |   |-- entity/       # Application data/domain representations
+|   |   |   |-- factory/      # Object creation using the Factory pattern
+|   |   |   |-- observer/     # Change notifications using the Observer pattern
+|   |   |   |-- service/      # Business rules and workflows
+|   |   |   `-- util/         # General technical utilities
 |   |   `-- resources/
-|   |       |-- static/       # CSS, JavaScript, dan aset statis
-|   |       |-- templates/    # Halaman Thymeleaf
+|   |       |-- static/       # CSS, JavaScript, and static assets
+|   |       |-- templates/    # Thymeleaf pages
 |   |       |-- application.yaml
 |   |       `-- application-dev.yaml
-|   `-- test/                 # Source untuk pengujian
-|-- pom.xml                   # Dependensi dan konfigurasi Maven
-|-- mvnw, mvnw.cmd            # Maven Wrapper untuk Linux/macOS dan Windows
-`-- .env.example              # Contoh konfigurasi integrasi tanpa kredensial
+|   `-- test/                 # Test source files
+|-- pom.xml                   # Dependencies and Maven configuration
+|-- mvnw, mvnw.cmd            # Maven Wrapper for Linux/macOS and Windows
+`-- .env.example              # Example integration configuration without credentials
 ```
 
-Folder `target/`, `.idea/`, dan `.venv/` adalah hasil build atau konfigurasi lokal. Folder-folder itu bukan source utama dan tidak perlu dimasukkan ke Git.
+The `target/`, `.idea/`, and `.venv/` folders contain build output or local configuration. They are not primary source folders and do not need to be committed to Git.
 
-## Cara memahami alur aplikasi
+## Understanding the application flow
 
-Untuk halaman web, alurnya biasanya seperti ini:
+For web pages, the flow usually looks like this:
 
 ```text
 Browser -> Controller -> Service -> DAO -> Database
-                   <- data/response <-
+                           <- data/response <-
 ```
 
-- `controller` menangani URL, form, dan memilih halaman atau response.
-- `service` menjalankan aturan bisnis. Contohnya memeriksa status appointment sebelum membuat tagihan.
-- `dao` menjalankan operasi database, seperti mencari atau menyimpan data.
-- `entity` memodelkan data yang dipakai aplikasi.
-- `resources/templates` berisi tampilan yang dirender untuk pengguna.
+- `controller` handles URLs and forms, and selects a page or response.
+- `service` applies business rules. For example, it checks an appointment’s status before creating an invoice.
+- `dao` performs database operations, such as searching for or saving data.
+- `entity` models the data used by the application.
+- `resources/templates` contains the views rendered for users.
 
-> Kalau bingung harus mencari fitur di mana, mulai dari controller yang menangani URL-nya, lalu ikuti pemanggilan ke service dan DAO.
+> If you are unsure where to find a feature, start with the controller that handles its URL, then follow its calls to the service and DAO.
 
-## Menjalankan aplikasi
+## Running the application
 
-Pastikan Java 21 dan MySQL tersedia, lalu siapkan database sesuai [panduan setup](docs/SETUP.md). Profil `dev` menyediakan default koneksi lokal ke `localhost:3307/clinic`, pengguna `root`, dan password kosong. Jika MySQL lokal Anda berbeda, atur variabel koneksi sebelum menjalankan aplikasi.
+Make sure Java 21 and MySQL are available, then set up the database according to the [setup guide](docs/SETUP.md). The `dev` profile provides default local connection settings for `localhost:3307/clinic`, user `root`, and an empty password. If your local MySQL settings differ, set the connection variables before running the application.
 
-Di Windows PowerShell:
+In Windows PowerShell:
 
 ```powershell
 $env:DB_URL = "jdbc:mysql://localhost:3307/clinic"
@@ -65,7 +65,7 @@ $env:SPRING_PROFILES_ACTIVE = "dev"
 .\mvnw.cmd spring-boot:run
 ```
 
-Di macOS atau Linux:
+On macOS or Linux:
 
 ```bash
 export DB_URL="jdbc:mysql://localhost:3307/clinic"
@@ -75,22 +75,22 @@ export SPRING_PROFILES_ACTIVE="dev"
 ./mvnw spring-boot:run
 ```
 
-Untuk integrasi DeepSeek dan Midtrans, salin `.env.example` menjadi `.env`, lalu isi nilai yang sesuai. File `.env` lokal tidak masuk Git. Restart aplikasi setelah mengubah nilainya.
+For DeepSeek and Midtrans integrations, copy `.env.example` to `.env`, then enter the appropriate values. The local `.env` file is not committed to Git. Restart the application after changing its values.
 
-Secara default aplikasi berjalan di `http://localhost:8081`. Petunjuk AI Assistant, Midtrans Sandbox, dan migrasi database ada di [docs/SETUP.md](docs/SETUP.md).
+By default, the application runs at `http://localhost:8081`. Instructions for the AI Assistant, Midtrans Sandbox, and database migrations are in [docs/SETUP.md](docs/SETUP.md).
 
-Model role, permission, dan aturan kepemilikan resource dijelaskan di [docs/RBAC.md](docs/RBAC.md).
+The role, permission, and resource ownership models are described in [docs/RBAC.md](docs/RBAC.md).
 
-## Skrip database
+## Database scripts
 
-- `database/schema.sql` membuat skema final untuk instalasi baru, termasuk jadwal dokter mingguan dengan kuota pasien.
-- `database/seed.sql` disiapkan untuk data awal.
-- Untuk database lama, jalankan migrasi manual satu kali dan berurutan: `002_commerce.sql`, `003_appointment_slots.sql`, `004_specialist_services.sql`, `005_doctor_schedule_slots.sql`, `006_drop_appointment_slots.sql`, `007_queue_number_guard.sql`, lalu `008_booking_guards.sql`. Lihat prasyarat dan peringatan di [docs/SETUP.md](docs/SETUP.md).
+- `database/schema.sql` creates the final schema for new installations, including weekly doctor schedules with patient quotas.
+- `database/seed.sql` is prepared for initial data.
+- For an existing database, run the manual migrations once, in order: `002_commerce.sql`, `003_appointment_slots.sql`, `004_specialist_services.sql`, `005_doctor_schedule_slots.sql`, `006_drop_appointment_slots.sql`, `007_queue_number_guard.sql`, then `008_booking_guards.sql`. See [docs/SETUP.md](docs/SETUP.md) for prerequisites and warnings.
 
-Instalasi baru menggunakan `schema.sql` dan tidak menjalankan migrasi `003` sampai `008`. Jangan menjalankan ulang migrasi yang sudah diterapkan. Migration `006` menghapus tabel clinic-wide slots secara permanen; backup database dan jalankan pemeriksaan yang tercantum di header file sebelum menerapkannya. Sebelum migration `008`, jalankan pemeriksaan duplikasi di header dan lanjutkan hanya jika tidak ada baris.
+New installations use `schema.sql` and do not run migrations `003` through `008`. Do not rerun migrations that have already been applied. Migration `006` permanently deletes the clinic-wide slots table; back up the database and run the checks listed in the file header before applying it. Before migration `008`, run the duplicate checks in its header and proceed only if they return no rows.
 
-Admin mengatur jadwal mingguan dokter dan kuota pasien per rentang waktu. Pasien memilih layanan, lalu memilih tanggal dan rentang waktu yang tersedia dari dokter aktif dengan spesialisasi layanan tersebut. Ketersediaan ditampilkan untuk setiap jadwal dokter pada tanggal konkret dan memperhitungkan appointment yang belum dibatalkan.
+Admins configure doctors’ weekly schedules and patient quotas for each time range. Patients choose a service, then select an available date and time range from active doctors who specialize in that service. Availability is shown for each doctor’s schedule on a specific date and accounts for appointments that have not been cancelled.
 
-## Menjaga konfigurasi lokal
+## Protecting local configuration
 
-Jangan unggah API key, password database, atau kredensial Midtrans ke repository publik. Untuk proyek berikutnya, simpan nilai rahasia di environment variable atau file konfigurasi lokal yang dikecualikan dari Git.
+Do not upload API keys, database passwords, or Midtrans credentials to a public repository. For future projects, store secrets in environment variables or in local configuration files excluded from Git.

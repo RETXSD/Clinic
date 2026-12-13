@@ -50,8 +50,16 @@ deepseek:
   api-key: ${DEEPSEEK_API_KEY:}
   base-url: ${DEEPSEEK_BASE_URL:https://api.deepseek.com}
   model: ${DEEPSEEK_MODEL:deepseek-flash}
+  # HTTP timeouts in seconds; each value must be at least 1.
+  connect-timeout-seconds: ${DEEPSEEK_CONNECT_TIMEOUT_SECONDS:10}
+  read-timeout-seconds: ${DEEPSEEK_READ_TIMEOUT_SECONDS:60}
 
 midtrans:
   mode: ${MIDTRANS_MODE:sandbox}
   server-key: ${MIDTRANS_SERVER_KEY:}
   public-url: ${CLINIC_PUBLIC_URL:http://localhost:8081}
+  # Optional URL overrides; blank values keep the mode-specific Midtrans endpoints.
+  snap-base-url: ${MIDTRANS_SNAP_BASE_URL:}
+  api-base-url: ${MIDTRANS_API_BASE_URL:}
+  # HTTP read timeout in seconds; must be at least 1.
+  read-timeout-seconds: ${MIDTRANS_READ_TIMEOUT_SECONDS:20}

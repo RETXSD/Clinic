@@ -6,6 +6,7 @@ import org.example.clinic.entity.AppointmentType;
 import org.example.clinic.entity.Specialization;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.jdbc.support.KeyHolder;
 import org.springframework.stereotype.Repository;
@@ -30,8 +31,13 @@ public class AppointmentDaoImpl implements AppointmentDao {
 
     private final JdbcTemplate jdbc;
 
+    @Autowired
     public AppointmentDaoImpl(DataSource dataSource) {
-        this.jdbc = new JdbcTemplate(dataSource);
+        this(new JdbcTemplate(dataSource));
+    }
+
+    AppointmentDaoImpl(JdbcTemplate jdbc) {
+        this.jdbc = jdbc;
     }
 
     private final RowMapper<Appointment> rowMapper = (rs, rowNum) -> {
@@ -61,6 +67,7 @@ public class AppointmentDaoImpl implements AppointmentDao {
                 .time(rs.getTime("time").toLocalTime())
                 .endTime(endTime != null ? endTime.toLocalTime() : null)
                 .scheduleId(rs.getObject("schedule_id") != null ? rs.getInt("schedule_id") : null)
+                .seatNo(rs.getObject("seat_no") != null ? rs.getInt("seat_no") : null)
                 .status(AppointmentStatus.valueOf(rs.getString("status")))
                 .notes(rs.getString("notes"))
                 .createdAt(rs.getTimestamp("created_at").toLocalDateTime())
@@ -75,8 +82,8 @@ public class AppointmentDaoImpl implements AppointmentDao {
         String sql = """
             INSERT INTO appointments
               (patient_id, doctor_id, receptionist_id, service_id, service_name_snapshot, service_price_snapshot,
-               type, specialization, date, time, end_time, schedule_id, status, notes)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+               type, specialization, date, time, end_time, schedule_id, seat_no, status, notes)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
             """;
         KeyHolder kh = new GeneratedKeyHolder();
         jdbc.update(con -> {
@@ -93,8 +100,9 @@ public class AppointmentDaoImpl implements AppointmentDao {
             ps.setTime(10, Time.valueOf(a.getTime()));
             if (a.getEndTime() != null) ps.setTime(11, Time.valueOf(a.getEndTime())); else ps.setNull(11, Types.TIME);
             if (a.getScheduleId() != null) ps.setInt(12, a.getScheduleId()); else ps.setNull(12, Types.INTEGER);
-            ps.setString(13, a.getStatus().name());
-            ps.setString(14, a.getNotes());
+            if (a.getSeatNo() != null) ps.setInt(13, a.getSeatNo()); else ps.setNull(13, Types.INTEGER);
+            ps.setString(14, a.getStatus().name());
+            ps.setString(15, a.getNotes());
             return ps;
         }, kh);
         a.setId(kh.getKey().intValue());
@@ -104,14 +112,15 @@ public class AppointmentDaoImpl implements AppointmentDao {
     public void update(Appointment a) {
         jdbc.update("""
             UPDATE appointments SET doctor_id=?, receptionist_id=?, service_id=?, service_name_snapshot=?,
-              service_price_snapshot=?, type=?, specialization=?, date=?, time=?, end_time=?, schedule_id=?, status=?, notes=? WHERE id=?
+              service_price_snapshot=?, type=?, specialization=?, date=?, time=?, end_time=?, schedule_id=?, seat_no=?, status=?, notes=? WHERE id=?
             """,
                 a.getDoctorId(), a.getReceptionistId(), a.getServiceId(), a.getServiceNameSnapshot(),
                 a.getServicePriceSnapshot(), a.getType().name(),
                 a.getSpecialization() != null ? a.getSpecialization().name() : null,
                 Date.valueOf(a.getDate()), Time.valueOf(a.getTime()),
                 a.getEndTime() != null ? Time.valueOf(a.getEndTime()) : null,
-                a.getScheduleId(), a.getStatus().name(), a.getNotes(), a.getId());
+                a.getScheduleId(), a.getStatus() == AppointmentStatus.CANCELLED ? null : a.getSeatNo(),
+                a.getStatus().name(), a.getNotes(), a.getId());
     }
 
     @Override
@@ -243,6 +252,13 @@ public class AppointmentDaoImpl implements AppointmentDao {
     }
 
     @Override
+    public List<Integer> findUsedSeatNumbers(Integer scheduleId, LocalDate date) {
+        return jdbc.query("SELECT seat_no FROM appointments "
+                        + "WHERE schedule_id=? AND date=? AND status <> 'CANCELLED' AND seat_no IS NOT NULL",
+                (rs, rowNum) -> rs.getInt("seat_no"), scheduleId, Date.valueOf(date));
+    }
+
+    @Override
     public long countAwaitingPaymentByPatient(Integer patientId) {
         Long count = jdbc.queryForObject("SELECT COUNT(*) FROM appointments WHERE patient_id=? AND status=?",
                 Long.class, patientId, AppointmentStatus.APPROVED_AWAITING_PAYMENT.name());
@@ -251,6 +267,10 @@ public class AppointmentDaoImpl implements AppointmentDao {
 
     @Override
     public void updateStatus(Integer id, AppointmentStatus status) {
-        jdbc.update("UPDATE appointments SET status=? WHERE id=?", status.name(), id);
+        if (status == AppointmentStatus.CANCELLED) {
+            jdbc.update("UPDATE appointments SET status=?, seat_no=NULL WHERE id=?", status.name(), id);
+        } else {
+            jdbc.update("UPDATE appointments SET status=? WHERE id=?", status.name(), id);
+        }
     }
 }

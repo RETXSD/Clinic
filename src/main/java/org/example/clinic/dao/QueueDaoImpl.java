@@ -31,6 +31,8 @@ public class QueueDaoImpl implements QueueDao {
         return Queue.builder()
                 .id(rs.getInt("id"))
                 .appointmentId(rs.getInt("appointment_id"))
+                .doctorId(rs.getInt("doctor_id"))
+                .queueDate(rs.getDate("queue_date").toLocalDate())
                 .queueNumber(rs.getInt("queue_number"))
                 .calledAt(calledAt != null ? calledAt.toLocalDateTime() : null)
                 .status(QueueStatus.valueOf(rs.getString("status")))
@@ -39,13 +41,16 @@ public class QueueDaoImpl implements QueueDao {
 
     @Override
     public void save(Queue q) {
-        String sql = "INSERT INTO queue (appointment_id, queue_number, status) VALUES (?,?,?)";
+        String sql = "INSERT INTO queue (appointment_id, doctor_id, queue_date, queue_number, status) "
+                + "VALUES (?,?,?,?,?)";
         KeyHolder kh = new GeneratedKeyHolder();
         jdbc.update(con -> {
             PreparedStatement ps = con.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS);
             ps.setInt(1, q.getAppointmentId());
-            ps.setInt(2, q.getQueueNumber());
-            ps.setString(3, q.getStatus().name());
+            ps.setInt(2, q.getDoctorId());
+            ps.setDate(3, Date.valueOf(q.getQueueDate()));
+            ps.setInt(4, q.getQueueNumber());
+            ps.setString(5, q.getStatus().name());
             return ps;
         }, kh);
         q.setId(kh.getKey().intValue());
@@ -81,12 +86,7 @@ public class QueueDaoImpl implements QueueDao {
 
     @Override
     public List<Queue> findByDoctorAndDate(Integer doctorId, LocalDate date) {
-        String sql = """
-            SELECT q.* FROM queue q
-            JOIN appointments a ON a.id = q.appointment_id
-            WHERE a.doctor_id=? AND a.date=?
-            ORDER BY q.queue_number ASC
-            """;
+        String sql = "SELECT * FROM queue WHERE doctor_id=? AND queue_date=? ORDER BY queue_number ASC";
         return jdbc.query(sql, rowMapper, doctorId, Date.valueOf(date));
     }
 
@@ -97,11 +97,13 @@ public class QueueDaoImpl implements QueueDao {
 
     @Override
     public int nextQueueNumber(Integer doctorId, LocalDate date) {
+        // The outer payment transaction may already have a REPEATABLE READ snapshot before it locks the doctor.
+        // This locking read sees the latest committed queue rows after waiting for that doctor lock.
         String sql = """
-            SELECT COALESCE(MAX(q.queue_number), 0) + 1
-            FROM queue q
-            JOIN appointments a ON a.id = q.appointment_id
-            WHERE a.doctor_id=? AND a.date=?
+            SELECT COALESCE(MAX(queue_number), 0) + 1
+            FROM queue
+            WHERE doctor_id=? AND queue_date=?
+            FOR UPDATE
             """;
         Integer next = jdbc.queryForObject(sql, Integer.class, doctorId, Date.valueOf(date));
         return next != null ? next : 1;

@@ -109,16 +109,22 @@ CREATE TABLE appointments (
                               time             TIME      NOT NULL,
                               end_time         TIME      NULL,
                               schedule_id      INT       NULL,
+                              seat_no          INT UNSIGNED NULL,
                               service_id       INT       DEFAULT NULL,
                               service_name_snapshot VARCHAR(150) DEFAULT NULL,
                               service_price_snapshot DECIMAL(10,2) DEFAULT NULL,
                               status           ENUM('PENDING','APPROVED_AWAITING_PAYMENT','CONFIRMED','DONE','CANCELLED','PENDING_RESCHEDULE')
                                NOT NULL DEFAULT 'PENDING',
+                              active_booking_key VARCHAR(40) GENERATED ALWAYS AS
+                                  (IF(schedule_id IS NULL OR status='CANCELLED', NULL,
+                                      CONCAT(patient_id, ':', schedule_id, ':', `date`))) STORED,
                               notes            TEXT      DEFAULT NULL,
                               created_at       TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
                               updated_at       TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                               PRIMARY KEY (id),
                               KEY idx_appointments_schedule_date_status (schedule_id, date, status),
+                              UNIQUE KEY uq_appointment_seat (schedule_id, date, seat_no),
+                              UNIQUE KEY uq_active_patient_slot (active_booking_key),
                               CONSTRAINT fk_appt_patient
                                   FOREIGN KEY (patient_id)      REFERENCES users(id)   ON DELETE CASCADE,
                               CONSTRAINT fk_appt_doctor
@@ -339,11 +345,14 @@ CREATE TABLE notifications (
 CREATE TABLE queue (
                        id              INT       NOT NULL AUTO_INCREMENT,
                        appointment_id  INT       NOT NULL,
+                       doctor_id       INT       NOT NULL,
+                       queue_date      DATE      NOT NULL,
                        queue_number    INT       NOT NULL,
                        called_at       TIMESTAMP NULL DEFAULT NULL,
                        status          ENUM('WAITING','CALLED','DONE') NOT NULL DEFAULT 'WAITING',
                        PRIMARY KEY (id),
                        UNIQUE KEY uq_queue_appointment (appointment_id),
+                       UNIQUE KEY uq_queue_doctor_date_number (doctor_id, queue_date, queue_number),
                        CONSTRAINT fk_queue_appointment
                            FOREIGN KEY (appointment_id) REFERENCES appointments(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;

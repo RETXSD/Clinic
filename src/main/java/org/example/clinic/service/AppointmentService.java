@@ -27,6 +27,7 @@ public interface AppointmentService {
             Collection<Integer> scheduleIds, LocalDate fromDate, LocalDate toDate);
     boolean hasNonCancelledPatientScheduleDate(Integer patientId, Integer scheduleId, LocalDate date);
     long countNonCancelledForScheduleDate(Integer scheduleId, LocalDate date);
+    List<Integer> findUsedSeatNumbers(Integer scheduleId, LocalDate date);
     long countAwaitingPaymentByPatient(Integer patientId);
     List<Appointment> findByStatus(AppointmentStatus status);
     void update(Appointment appointment);

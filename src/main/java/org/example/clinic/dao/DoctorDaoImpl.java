@@ -90,4 +90,11 @@ public class DoctorDaoImpl implements DoctorDao {
         List<Doctor> result = jdbc.query("SELECT * FROM doctors WHERE user_id=?", rowMapper, userId);
         return result.stream().findFirst();
     }
+
+    @Override
+    public Optional<Integer> lockById(Integer id) {
+        List<Integer> result = jdbc.query("SELECT id FROM doctors WHERE id=? FOR UPDATE",
+                (rs, rowNum) -> rs.getInt("id"), id);
+        return result.stream().findFirst();
+    }
 }

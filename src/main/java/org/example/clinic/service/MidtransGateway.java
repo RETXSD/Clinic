@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import org.example.clinic.config.PaymentExpirySettings;
 import org.example.clinic.entity.PaymentOrder;
 import org.example.clinic.entity.PaymentOrderItem;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
@@ -29,20 +30,42 @@ public class MidtransGateway {
     private final PaymentExpirySettings expirySettings;
 
     public MidtransGateway(RestClient.Builder builder,
+                           String serverKey,
+                           String mode,
+                           String publicUrl,
+                           PaymentExpirySettings expirySettings) {
+        this(builder, serverKey, mode, publicUrl, expirySettings, 20, "", "");
+    }
+
+    @Autowired
+    public MidtransGateway(RestClient.Builder builder,
                            @Value("${midtrans.server-key:}") String serverKey,
                            @Value("${midtrans.mode:sandbox}") String mode,
                            @Value("${midtrans.public-url:http://localhost:8081}") String publicUrl,
-                           PaymentExpirySettings expirySettings) {
+                           PaymentExpirySettings expirySettings,
+                           @Value("${midtrans.read-timeout-seconds:20}") int readTimeoutSeconds,
+                           @Value("${midtrans.snap-base-url:}") String configuredSnapBaseUrl,
+                           @Value("${midtrans.api-base-url:}") String configuredApiBaseUrl) {
         this.serverKey = serverKey == null ? "" : serverKey.trim();
         this.publicUrl = publicUrl.replaceAll("/$", "");
         this.expirySettings = expirySettings;
+        if (readTimeoutSeconds < 1) {
+            throw new IllegalArgumentException("midtrans.read-timeout-seconds must be at least 1.");
+        }
         boolean production = "production".equalsIgnoreCase(mode);
-        String snapBase = production ? "https://app.midtrans.com" : "https://app.sandbox.midtrans.com";
-        String apiBase = production ? "https://api.midtrans.com" : "https://api.sandbox.midtrans.com";
+        String defaultSnapBase = production ? "https://app.midtrans.com" : "https://app.sandbox.midtrans.com";
+        String defaultApiBase = production ? "https://api.midtrans.com" : "https://api.sandbox.midtrans.com";
+        String snapBase = resolveBaseUrl(configuredSnapBaseUrl, defaultSnapBase);
+        String apiBase = resolveBaseUrl(configuredApiBaseUrl, defaultApiBase);
         JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory();
-        requestFactory.setReadTimeout(Duration.ofSeconds(20));
+        requestFactory.setReadTimeout(Duration.ofSeconds(readTimeoutSeconds));
         this.snapClient = builder.clone().baseUrl(snapBase).requestFactory(requestFactory).build();
         this.statusClient = builder.clone().baseUrl(apiBase).requestFactory(requestFactory).build();
+    }
+
+    private String resolveBaseUrl(String configuredUrl, String defaultUrl) {
+        String baseUrl = configuredUrl == null || configuredUrl.isBlank() ? defaultUrl : configuredUrl.trim();
+        return baseUrl.replaceAll("/$", "");
     }
 
     public boolean isConfigured() {

@@ -28,7 +28,7 @@ Login is locked for 15 minutes after 5 failed attempts for the same trimmed, cas
 
 Both limiters are in memory, so their state is per application instance and resets when it restarts. Login identifies the client using `HttpServletRequest.getRemoteAddr()` and does not read `X-Forwarded-For`. Behind a reverse proxy, the per-IP limit applies to the proxy address unless a trusted proxy setup supplies the real client address. Configure `server.forward-headers-strategy=native` only with the server's trusted-proxy settings so untrusted clients cannot spoof forwarded addresses. Because many clients may share one proxy address, the per-IP threshold may need to be raised with `CLINIC_SECURITY_LOGIN_MAX_ATTEMPTS_PER_IP` in that deployment.
 
-For a fresh install, execute `database/schema.sql`, then optionally load `database/seed.sql` for demo data. The schema is the final design: doctors have weekly schedules with a patient quota per time range, and appointments refer to a schedule on a concrete date. Fresh installs do not run migrations `003`–`006`.
+For a fresh install, execute `database/schema.sql`, then optionally load `database/seed.sql` for demo data. The schema is the final design: doctors have weekly schedules with a patient quota per time range, and appointments refer to a schedule on a concrete date. Fresh installs do not run migrations `003`–`008`.
 
 ## AI assistant (DeepSeek)
 
@@ -40,7 +40,7 @@ DEEPSEEK_BASE_URL=https://api.deepseek.com
 DEEPSEEK_MODEL=deepseek-flash
 ```
 
-When `DEEPSEEK_API_KEY` is blank, the assistant reports that it is not configured. After changing `.env`, restart the application. TODO: verify the current DeepSeek account steps and model availability with the provider; those details are outside this repository.
+When `DEEPSEEK_API_KEY` is blank, the assistant reports that it is not configured. `deepseek.connect-timeout-seconds` defaults to 10 and `deepseek.read-timeout-seconds` defaults to 60; configure `DEEPSEEK_CONNECT_TIMEOUT_SECONDS` or `DEEPSEEK_READ_TIMEOUT_SECONDS` to change them. Both values must be at least 1 second. After changing `.env`, restart the application. TODO: verify the current DeepSeek account steps and model availability with the provider; those details are outside this repository.
 
 ## Midtrans sandbox
 
@@ -51,6 +51,8 @@ MIDTRANS_MODE=sandbox
 MIDTRANS_SERVER_KEY=your-sandbox-server-key
 CLINIC_PUBLIC_URL=https://your-public-host
 ```
+
+`midtrans.read-timeout-seconds` defaults to 20; set `MIDTRANS_READ_TIMEOUT_SECONDS` to change it (minimum 1 second). The sandbox and production API base URLs are selected from `MIDTRANS_MODE`; `midtrans.snap-base-url` and `midtrans.api-base-url` default to the URLs for that mode. `MIDTRANS_SNAP_BASE_URL` and `MIDTRANS_API_BASE_URL` can override the Snap and status API URLs when needed, such as for local HTTP testing.
 
 `CLINIC_PUBLIC_URL` is used to form the checkout finish callback to `/patient/transactions`. The app does not register a notification URL with Midtrans automatically. In the Midtrans sandbox settings, configure the Payment Notification URL as:
 
@@ -73,11 +75,41 @@ For an existing ClinicIS database starting before migration `002`, execute these
 3. `database/migrations/004_specialist_services.sql`
 4. `database/migrations/005_doctor_schedule_slots.sql`
 5. `database/migrations/006_drop_appointment_slots.sql`
+6. `database/migrations/007_queue_number_guard.sql`
+7. `database/migrations/008_booking_guards.sql`
 
-Run each SQL file using your MySQL client. Back up the database first. The scripts contain `USE clinic;`, so they target the `clinic` database. Migration `003` follows `002`, `004` follows `003`, `005` follows `004`, and `006` follows `005` after schedule-based booking is in use.
+Run each SQL file using your MySQL client. Back up the database first. The scripts contain `USE clinic;`, so they target the `clinic` database. Migration `003` follows `002`, `004` follows `003`, `005` follows `004`, `006` follows `005` after schedule-based booking is in use, `007` follows `006`, and `008` follows `007`.
 
 **Do not rerun a migration that has already been applied.** The scripts are marked to run once, and include `ALTER TABLE` statements that will fail if their changes already exist. Check the database state before applying anything again. TODO: confirm the schema version of databases created outside the migration sequence before choosing which scripts to apply.
 
 Migration `006` destructively removes the old clinic-wide `appointment_slots` table and `appointments.slot_id`. Back up first. Before running the migration, run the verification query shown at the top of `006_drop_appointment_slots.sql`; continue only if its result is `0`.
 
+Before running migration `007`, run both verification queries shown in its header and continue only if both return no rows. It stores each queue row's doctor and date and adds a unique key to guard queue numbers per doctor per day. A future reschedule that moves an appointment to another doctor or date must also update its queue row.
+
+Before running migration `008`, run the verification query in its header and continue only if it returns no rows. Migration `008` adds seat numbers and unique keys that guard both schedule capacity and one active booking per patient for a schedule and date. Booking uses three layers: business validation, a schedule row lock held in a transaction, and database unique keys.
+
 Each doctor schedule has a patient quota (default 10) for that doctor's weekday and time range. The patient selects a service first, then chooses an available schedule on a concrete date from active doctors with the service's specialization. Remaining capacity is the schedule quota minus non-cancelled appointments for that schedule and date.
+
+## MySQL concurrency tests
+
+The real-MySQL concurrency tests are skipped unless `CLINIC_IT_DB_URL` is set. Create an empty disposable database named `clinic_it`, then set `CLINIC_IT_DB_URL`, `CLINIC_IT_DB_USER`, and `CLINIC_IT_DB_PASSWORD` for a MySQL account with permission to create and drop tables in that database. The test setup checks that the selected database name ends in `_it`, drops its tables, and rebuilds them from `database/schema.sql`; do not point it at a database containing data you need.
+
+In PowerShell, run:
+
+```powershell
+$env:CLINIC_IT_DB_URL = "jdbc:mysql://localhost:3306/clinic_it"
+$env:CLINIC_IT_DB_USER = "your-test-user"
+$env:CLINIC_IT_DB_PASSWORD = "your-test-password"
+.\mvnw.cmd test "-Dtest=*ConcurrencyTest"
+```
+
+In bash, run:
+
+```bash
+export CLINIC_IT_DB_URL='jdbc:mysql://localhost:3306/clinic_it'
+export CLINIC_IT_DB_USER='your-test-user'
+export CLINIC_IT_DB_PASSWORD='your-test-password'
+./mvnw test '-Dtest=*ConcurrencyTest'
+```
+
+Without `CLINIC_IT_DB_URL`, these `*ConcurrencyTest` classes are skipped, so the regular test suite does not require MySQL.

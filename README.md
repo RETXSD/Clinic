@@ -83,9 +83,9 @@ Secara default aplikasi berjalan di `http://localhost:8081`. Petunjuk AI Assista
 
 - `database/schema.sql` membuat skema final untuk instalasi baru, termasuk jadwal dokter mingguan dengan kuota pasien.
 - `database/seed.sql` disiapkan untuk data awal.
-- Untuk database lama, jalankan migrasi manual satu kali dan berurutan: `002_commerce.sql`, `003_appointment_slots.sql`, `004_specialist_services.sql`, `005_doctor_schedule_slots.sql`, lalu `006_drop_appointment_slots.sql`. Lihat prasyarat dan peringatan di [docs/SETUP.md](docs/SETUP.md).
+- Untuk database lama, jalankan migrasi manual satu kali dan berurutan: `002_commerce.sql`, `003_appointment_slots.sql`, `004_specialist_services.sql`, `005_doctor_schedule_slots.sql`, `006_drop_appointment_slots.sql`, `007_queue_number_guard.sql`, lalu `008_booking_guards.sql`. Lihat prasyarat dan peringatan di [docs/SETUP.md](docs/SETUP.md).
 
-Instalasi baru menggunakan `schema.sql` dan tidak menjalankan migrasi `003` sampai `006`. Jangan menjalankan ulang migrasi yang sudah diterapkan. Migration `006` menghapus tabel clinic-wide slots secara permanen; backup database dan jalankan pemeriksaan yang tercantum di header file sebelum menerapkannya.
+Instalasi baru menggunakan `schema.sql` dan tidak menjalankan migrasi `003` sampai `008`. Jangan menjalankan ulang migrasi yang sudah diterapkan. Migration `006` menghapus tabel clinic-wide slots secara permanen; backup database dan jalankan pemeriksaan yang tercantum di header file sebelum menerapkannya. Sebelum migration `008`, jalankan pemeriksaan duplikasi di header dan lanjutkan hanya jika tidak ada baris.
 
 Admin mengatur jadwal mingguan dokter dan kuota pasien per rentang waktu. Pasien memilih layanan, lalu memilih tanggal dan rentang waktu yang tersedia dari dokter aktif dengan spesialisasi layanan tersebut. Ketersediaan ditampilkan untuk setiap jadwal dokter pada tanggal konkret dan memperhitungkan appointment yang belum dibatalkan.
 

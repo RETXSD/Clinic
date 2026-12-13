@@ -27,6 +27,7 @@ public class Appointment {
     private LocalTime time;
     private LocalTime endTime;
     private Integer scheduleId;
+    private Integer seatNo;
     private AppointmentStatus status;
     private String notes;
     private LocalDateTime createdAt;

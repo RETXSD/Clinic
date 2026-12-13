@@ -13,4 +13,5 @@ public interface DoctorDao extends GenericDao<Doctor, Integer> {
     List<Doctor> findBySpecialization(Specialization specialization);
     List<Doctor> findAllActive();
     Optional<Doctor> findByUserId(Integer userId);
+    Optional<Integer> lockById(Integer id);
 }

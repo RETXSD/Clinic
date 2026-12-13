@@ -137,6 +137,11 @@ public class AppointmentServiceImpl implements AppointmentService {
     }
 
     @Override
+    public List<Integer> findUsedSeatNumbers(Integer scheduleId, LocalDate date) {
+        return appointmentDao.findUsedSeatNumbers(scheduleId, date);
+    }
+
+    @Override
     public long countAwaitingPaymentByPatient(Integer patientId) {
         return appointmentDao.countAwaitingPaymentByPatient(patientId);
     }
@@ -155,6 +160,7 @@ public class AppointmentServiceImpl implements AppointmentService {
         AppointmentStatus oldStatus = appointment.getStatus();
         appointmentDao.updateStatus(appointmentId, newStatus);
         appointment.setStatus(newStatus);
+        if (newStatus == AppointmentStatus.CANCELLED) appointment.setSeatNo(null);
 
         // Observer Pattern — fire all registered observers
         notifyObservers(appointment, oldStatus, newStatus);

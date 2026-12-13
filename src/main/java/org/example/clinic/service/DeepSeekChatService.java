@@ -1,6 +1,7 @@
 package org.example.clinic.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.web.client.RestClientResponseException;
@@ -49,21 +50,39 @@ public class DeepSeekChatService {
 
     public DeepSeekChatService(
             RestClient.Builder restClientBuilder,
+            String apiKey,
+            String baseUrl,
+            String model) {
+        this(restClientBuilder, apiKey, baseUrl, model, 10, 60);
+    }
+
+    @Autowired
+    public DeepSeekChatService(
+            RestClient.Builder restClientBuilder,
             @Value("${deepseek.api-key:}") String apiKey,
             @Value("${deepseek.base-url:https://api.deepseek.com}") String baseUrl,
-            @Value("${deepseek.model:deepseek-flash}") String model) {
+            @Value("${deepseek.model:deepseek-flash}") String model,
+            @Value("${deepseek.connect-timeout-seconds:10}") int connectTimeoutSeconds,
+            @Value("${deepseek.read-timeout-seconds:60}") int readTimeoutSeconds) {
         this.apiKey = apiKey;
         this.model = model;
 
         HttpClient httpClient = HttpClient.newBuilder()
-                .connectTimeout(Duration.ofSeconds(10))
+                .connectTimeout(timeout("deepseek.connect-timeout-seconds", connectTimeoutSeconds))
                 .build();
         JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(httpClient);
-        requestFactory.setReadTimeout(Duration.ofSeconds(60));
+        requestFactory.setReadTimeout(timeout("deepseek.read-timeout-seconds", readTimeoutSeconds));
         this.restClient = restClientBuilder
                 .baseUrl(baseUrl)
                 .requestFactory(requestFactory)
                 .build();
+    }
+
+    private static Duration timeout(String property, int seconds) {
+        if (seconds < 1) {
+            throw new IllegalArgumentException(property + " must be at least 1.");
+        }
+        return Duration.ofSeconds(seconds);
     }
 
     public boolean isConfigured() {

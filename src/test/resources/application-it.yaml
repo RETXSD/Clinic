@@ -1,0 +1,13 @@
+spring:
+  datasource:
+    url: ${CLINIC_IT_DB_URL}
+    username: ${CLINIC_IT_DB_USER}
+    password: ${CLINIC_IT_DB_PASSWORD}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      maximum-pool-size: 25
+      connection-timeout: 60000
+
+clinic:
+  payments:
+    reservation-cleanup-ms: 86400000

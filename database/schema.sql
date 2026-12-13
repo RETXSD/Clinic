@@ -117,7 +117,7 @@ CREATE TABLE appointments (
                                NOT NULL DEFAULT 'PENDING',
                               active_booking_key VARCHAR(40) GENERATED ALWAYS AS
                                   (IF(schedule_id IS NULL OR status='CANCELLED', NULL,
-                                      CONCAT(patient_id, ':', schedule_id, ':', `date`))) STORED,
+                                      CONCAT(patient_id, ':', schedule_id, ':', `date`))) VIRTUAL,
                               notes            TEXT      DEFAULT NULL,
                               created_at       TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
                               updated_at       TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,

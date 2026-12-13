@@ -88,6 +88,25 @@ Before running migration `007`, run both verification queries shown in its heade
 
 Before running migration `008`, run the verification query in its header and continue only if it returns no rows. Migration `008` adds seat numbers and unique keys that guard both schedule capacity and one active booking per patient for a schedule and date. Booking uses three layers: business validation, a schedule row lock held in a transaction, and database unique keys.
 
+The `active_booking_key` generated column in migration `008` must be `VIRTUAL`: referential actions such as `ON DELETE CASCADE` and `ON DELETE SET NULL` are not allowed on base columns of a `STORED` generated column by newer MySQL/MariaDB versions. If an earlier run failed after `seat_no` was added but before `active_booking_key` was added, run only this repair statement:
+
+```sql
+ALTER TABLE appointments ADD COLUMN active_booking_key VARCHAR(40) GENERATED ALWAYS AS (IF(schedule_id IS NULL OR status='CANCELLED', NULL, CONCAT(patient_id, ':', schedule_id, ':', `date`))) VIRTUAL AFTER status, ADD UNIQUE KEY uq_appointment_seat (schedule_id, date, seat_no), ADD UNIQUE KEY uq_active_patient_slot (active_booking_key);
+```
+
+If the old `STORED` version of migration `008` already succeeded (possible on MariaDB 10.4), replace that generated column with the `VIRTUAL` version:
+
+```sql
+ALTER TABLE appointments DROP INDEX uq_active_patient_slot, DROP COLUMN active_booking_key;
+ALTER TABLE appointments
+    ADD COLUMN active_booking_key VARCHAR(40) GENERATED ALWAYS AS
+        (IF(schedule_id IS NULL OR status='CANCELLED', NULL,
+            CONCAT(patient_id, ':', schedule_id, ':', `date`))) VIRTUAL AFTER status,
+    ADD UNIQUE KEY uq_active_patient_slot (active_booking_key);
+```
+
+Tested on MySQL 8.0.46 and MariaDB 10.11 (full migration chain) and MariaDB 10.4.32 (constraint probe); STORED is rejected by the newer engines, VIRTUAL is accepted by all.
+
 Each doctor schedule has a patient quota (default 10) for that doctor's weekday and time range. The patient selects a service first, then chooses an available schedule on a concrete date from active doctors with the service's specialization. Remaining capacity is the schedule quota minus non-cancelled appointments for that schedule and date.
 
 ## MySQL concurrency tests

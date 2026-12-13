@@ -1,6 +1,7 @@
 package org.example.clinic.controller;
 
 import org.example.clinic.config.ClinicTime;
+import org.example.clinic.security.AccessDeniedAuditLogger;
 import org.example.clinic.entity.User;
 import org.example.clinic.service.AppointmentService;
 import org.example.clinic.service.ClinicOfferingService;
@@ -28,7 +29,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.view;
 
 @WebMvcTest(controllers = {ClinicOfferingController.class, ReceptionistController.class})
-@Import(GlobalExceptionHandler.class)
+@Import({GlobalExceptionHandler.class, AccessDeniedAuditLogger.class})
 class UnknownLookupErrorPageTest {
 
     @Autowired

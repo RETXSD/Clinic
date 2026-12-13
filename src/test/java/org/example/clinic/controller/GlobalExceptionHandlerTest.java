@@ -1,6 +1,7 @@
 package org.example.clinic.controller;
 
 import org.example.clinic.config.ClinicTime;
+import org.example.clinic.security.AccessDeniedAuditLogger;
 import org.example.clinic.entity.Appointment;
 import org.example.clinic.entity.AppointmentType;
 import org.example.clinic.entity.ClinicOffering;
@@ -42,6 +43,7 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.doThrow;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -56,7 +58,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         properties = {"spring.security.user.name=test", "spring.security.user.password=test"}
 )
 @AutoConfigureMockMvc(addFilters = false)
-@Import({GlobalExceptionHandler.class, PatientChatExceptionHandler.class})
+@Import({GlobalExceptionHandler.class, PatientChatExceptionHandler.class, AccessDeniedAuditLogger.class})
 @WithMockUser(username = "patient@example.com", roles = "PATIENT")
 class GlobalExceptionHandlerTest {
 
@@ -101,9 +103,12 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
-    void cancellingAnotherPatientsAppointmentReturnsForbiddenView() throws Exception {
+    void serviceSecurityExceptionDuringCancellationReturnsForbiddenView() throws Exception {
         when(appointmentService.findById(42))
-                .thenReturn(Optional.of(Appointment.builder().id(42).patientId(2).build()));
+                .thenReturn(Optional.of(Appointment.builder().id(42).patientId(2)
+                        .status(org.example.clinic.entity.AppointmentStatus.PENDING).build()));
+        doThrow(new SecurityException("appointment ownership check rejected the cancellation"))
+                .when(appointmentService).cancel(42);
 
         mockMvc.perform(post("/patient/appointments/42/cancel"))
                 .andExpect(status().isForbidden())
@@ -133,8 +138,9 @@ class GlobalExceptionHandlerTest {
                         .content("{\"message\":\"hello\",\"history\":[]}"))
                 .andExpect(status().isInternalServerError())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
-                .andExpect(jsonPath("$.status").value(500))
-                .andExpect(jsonPath("$.error").value("Internal server error"))
+                .andExpect(jsonPath("$.reply").value("The assistant is temporarily unavailable. Please try again shortly."))
+                .andExpect(jsonPath("$.urgency").value("INFO"))
+                .andExpect(jsonPath("$.suggestedBooking").doesNotExist())
                 .andExpect(content().string(not(containsString("private upstream details"))));
     }
 
@@ -197,6 +203,7 @@ class GlobalExceptionHandlerTest {
                         .content("{\"message\":\"\",\"history\":[]}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
-                .andExpect(jsonPath("$.status").value(400));
+                .andExpect(jsonPath("$.reply").value("The assistant is temporarily unavailable. Please try again shortly."))
+                .andExpect(jsonPath("$.urgency").value("INFO"));
     }
 }

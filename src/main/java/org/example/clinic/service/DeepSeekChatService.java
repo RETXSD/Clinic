@@ -1,6 +1,14 @@
 package org.example.clinic.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.cfg.CoercionAction;
+import com.fasterxml.jackson.databind.cfg.CoercionInputShape;
+import com.fasterxml.jackson.databind.type.LogicalType;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import org.example.clinic.entity.Specialization;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
@@ -15,9 +23,11 @@ import org.slf4j.LoggerFactory;
 import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 @Service
 public class DeepSeekChatService {
@@ -25,7 +35,15 @@ public class DeepSeekChatService {
     private static final Logger logger = LoggerFactory.getLogger(DeepSeekChatService.class);
     private static final int MAX_HISTORY_TURNS = 8;
     private static final int MAX_HISTORY_CHARS = 1200;
-    private static final String SYSTEM_PROMPT = """
+    private static final int MAX_COMPLETION_ATTEMPTS = 2;
+    private static final ObjectMapper OBJECT_MAPPER = createObjectMapper();
+    private static final String SYSTEM_PROMPT = buildSystemPrompt();
+
+    private static String buildSystemPrompt() {
+        String allowedSpecializations = Arrays.stream(Specialization.values())
+                .map(Enum::name)
+                .collect(Collectors.joining(", "));
+        String prompt = """
             You are the ClinicIS assistant. Help patients and answer general questions as long as it is safe.
 
             RESPONSE STYLE
@@ -42,7 +60,24 @@ public class DeepSeekChatService {
             Provide general health education, not diagnoses. Do not prescribe medicine or suggest changing or stopping medication. For personal medical decisions, direct the user to a healthcare professional. Do not invent clinic schedules, prices, medical records, or services that were not provided.
             For severe, sudden, or life-threatening symptoms, recommend immediate help. In Indonesia, mention 119 for rapid health response/PSC or 112 for an integrated emergency call where available. Mention 110 for police and 113 for fire services only when relevant. If the numbers do not connect, recommend going to the nearest emergency department or asking someone nearby to contact local emergency services.
             Advise users not to share passwords, identity numbers, or unnecessary personal information.
+
+            OUTPUT FORMAT
+            Respond ONLY with a valid json object using exactly these fields: answer, urgency, and recommended_specialization. Do not include Markdown or text outside the json object.
+            Example: {"answer":"A clinician can help assess these symptoms.","urgency":"ROUTINE","recommended_specialization":"GENERAL"}
+            urgency must be one of: EMERGENCY = life-threatening now, URGENT = needs care within 24 hours, ROUTINE = book a normal visit, INFO = general question.
+            recommended_specialization must be null or one of these allowed Specialization names: %s. Set it only when a doctor visit is appropriate; otherwise set it to null.
             """;
+        return prompt.formatted(allowedSpecializations);
+    }
+
+    private static ObjectMapper createObjectMapper() {
+        ObjectMapper mapper = new ObjectMapper();
+        mapper.coercionConfigFor(LogicalType.Textual)
+                .setCoercion(CoercionInputShape.Integer, CoercionAction.Fail)
+                .setCoercion(CoercionInputShape.Float, CoercionAction.Fail)
+                .setCoercion(CoercionInputShape.Boolean, CoercionAction.Fail);
+        return mapper;
+    }
 
     private final RestClient restClient;
     private final String apiKey;
@@ -89,7 +124,7 @@ public class DeepSeekChatService {
         return apiKey != null && !apiKey.isBlank();
     }
 
-    public String reply(String message, List<ChatTurn> history) {
+    public AssistantAnswer reply(String message, List<ChatTurn> history) {
         if (!isConfigured()) {
             throw new ChatbotNotConfiguredException();
         }
@@ -120,31 +155,57 @@ public class DeepSeekChatService {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("model", model);
         payload.put("messages", messages);
-        payload.put("max_tokens", 700);
+        payload.put("response_format", Map.of("type", "json_object"));
+        payload.put("max_tokens", 900);
         payload.put("temperature", 0.4);
 
-        try {
-            JsonNode response = restClient.post()
-                    .uri("/chat/completions")
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .header("Authorization", "Bearer " + apiKey)
-                    .body(payload)
-                    .retrieve()
-                    .body(JsonNode.class);
+        for (int attempt = 1; attempt <= MAX_COMPLETION_ATTEMPTS; attempt++) {
+            JsonNode response;
+            try {
+                response = restClient.post()
+                        .uri("/chat/completions")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("Authorization", "Bearer " + apiKey)
+                        .body(payload)
+                        .retrieve()
+                        .body(JsonNode.class);
+            } catch (RestClientResponseException ex) {
+                logger.error("DeepSeek API returned HTTP {}.", ex.getStatusCode().value());
+                throw new DeepSeekChatException("DeepSeek returned HTTP " + ex.getStatusCode().value() + ".", ex);
+            } catch (RestClientException ex) {
+                logger.error("DeepSeek request failed ({}).", ex.getClass().getSimpleName());
+                throw new DeepSeekChatException("DeepSeek request failed.", ex);
+            }
 
             JsonNode content = response == null ? null
                     : response.path("choices").path(0).path("message").path("content");
             if (content == null || !content.isTextual() || content.asText().isBlank()) {
-                throw new DeepSeekChatException("DeepSeek returned an empty reply.");
+                logger.warn("DeepSeek returned blank structured content (attempt {}).", attempt);
+                continue;
             }
-            return cleanReply(content.asText());
-        } catch (RestClientResponseException ex) {
-            logger.error("DeepSeek API returned HTTP {}.", ex.getStatusCode().value());
-            throw new DeepSeekChatException("DeepSeek returned HTTP " + ex.getStatusCode().value() + ".", ex);
-        } catch (RestClientException ex) {
-            logger.error("DeepSeek request failed ({}).", ex.getClass().getSimpleName());
-            throw new DeepSeekChatException("DeepSeek request failed.", ex);
+
+            StructuredAnswerDto dto;
+            try {
+                dto = OBJECT_MAPPER.readValue(content.asText(), StructuredAnswerDto.class);
+            } catch (JsonProcessingException exception) {
+                logger.warn("DeepSeek returned invalid structured JSON (attempt {}).", attempt);
+                continue;
+            }
+
+            if (dto.answer() == null || dto.answer().isBlank()) {
+                logger.warn("DeepSeek structured reply has no usable answer (attempt {}).", attempt);
+                continue;
+            }
+            String answer = cleanReply(dto.answer());
+            if (answer.isBlank()) {
+                logger.warn("DeepSeek structured reply has no usable answer (attempt {}).", attempt);
+                continue;
+            }
+            return new AssistantAnswer(answer, dto.urgency(),
+                    AssistantAnswer.specializationOrNull(dto.recommendedSpecialization()));
         }
+
+        throw new DeepSeekChatException("DeepSeek returned an invalid structured reply.");
     }
 
     private Map<String, String> chatMessage(String role, String content) {
@@ -162,6 +223,12 @@ public class DeepSeekChatService {
     }
 
     public record ChatTurn(String role, String content) {}
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record StructuredAnswerDto(
+            String answer,
+            String urgency,
+            @JsonProperty("recommended_specialization") String recommendedSpecialization) {}
 
     public static class ChatbotNotConfiguredException extends RuntimeException {
         public ChatbotNotConfiguredException() {

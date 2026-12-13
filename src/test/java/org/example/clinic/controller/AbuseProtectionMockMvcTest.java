@@ -1,10 +1,12 @@
 package org.example.clinic.controller;
 
 import org.example.clinic.config.SecurityConfig;
+import org.example.clinic.security.AccessDeniedAuditLogger;
 import org.example.clinic.security.ClinicPrincipal;
 import org.example.clinic.service.ChatRateLimitService;
 import org.example.clinic.service.ClinicUserDetailsService;
 import org.example.clinic.service.DeepSeekChatService;
+import org.example.clinic.service.ClinicOfferingService;
 import org.example.clinic.service.LoginAttemptEventListener;
 import org.example.clinic.service.LoginAttemptService;
 import org.example.clinic.service.UserService;
@@ -46,13 +48,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @WebMvcTest(controllers = {AuthController.class, PatientChatController.class})
 @Import({SecurityConfig.class, LoginAttemptService.class, LoginAttemptEventListener.class,
-        ChatRateLimitService.class, PatientChatExceptionHandler.class, AbuseProtectionMockMvcTest.ClockConfig.class})
+        ChatRateLimitService.class, PatientChatExceptionHandler.class, AccessDeniedAuditLogger.class,
+        AbuseProtectionMockMvcTest.ClockConfig.class})
 class AbuseProtectionMockMvcTest {
     private static final String EMAIL = "person@example.com";
     private static final String PASSWORD = "correct-password";
     private static final String CLIENT_IP = "203.0.113.20";
     private static final String FAILURE_URL = "/login?error=true";
-    private static final String RATE_LIMIT_MESSAGE = "You've sent too many messages. Please wait a moment and try again.";
+    private static final String RATE_LIMIT_MESSAGE = "The assistant is temporarily unavailable. Please try again shortly.";
 
     @Autowired
     private MockMvc mockMvc;
@@ -67,6 +70,8 @@ class AbuseProtectionMockMvcTest {
     private UserService userService;
     @MockBean
     private DeepSeekChatService deepSeekChatService;
+    @MockBean
+    private ClinicOfferingService clinicOfferingService;
 
     @BeforeEach
     void stubLoginUser() {
@@ -125,8 +130,8 @@ class AbuseProtectionMockMvcTest {
         postChat(firstUser)
                 .andExpect(status().isTooManyRequests())
                 .andExpect(header().string("Retry-After", "60"))
-                .andExpect(jsonPath("$.status").value(429))
-                .andExpect(jsonPath("$.error").value(RATE_LIMIT_MESSAGE));
+                .andExpect(jsonPath("$.reply").value(RATE_LIMIT_MESSAGE))
+                .andExpect(jsonPath("$.urgency").value("INFO"));
 
         postChat(secondUser).andExpect(status().isOk());
     }

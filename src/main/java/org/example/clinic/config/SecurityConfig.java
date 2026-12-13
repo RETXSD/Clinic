@@ -1,5 +1,6 @@
 package org.example.clinic.config;
 
+import org.example.clinic.security.AccessDeniedAuditLogger;
 import org.example.clinic.service.LoginAttemptService;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -7,9 +8,12 @@ import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.AccessDeniedHandler;
+import org.springframework.security.web.access.AccessDeniedHandlerImpl;
 import org.springframework.security.web.authentication.AuthenticationSuccessHandler;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
@@ -21,11 +25,13 @@ import java.time.Clock;
  */
 @Configuration
 @EnableWebSecurity
+@EnableMethodSecurity
 public class SecurityConfig {
     private static final String LOGIN_FAILURE_URL = "/login?error=true";
 
     @Bean
-    public SecurityFilterChain filterChain(HttpSecurity http, LoginAttemptService loginAttemptService) throws Exception {
+    public SecurityFilterChain filterChain(HttpSecurity http, LoginAttemptService loginAttemptService,
+                                           AccessDeniedHandler accessDeniedHandler) throws Exception {
         http
             .csrf(csrf -> csrf.ignoringRequestMatchers("/api/midtrans/notifications"))
             .authorizeHttpRequests(auth -> auth
@@ -51,13 +57,32 @@ public class SecurityConfig {
                 .permitAll()
             )
             .exceptionHandling(ex -> ex
-                .accessDeniedPage("/error/403")
+                .accessDeniedHandler(accessDeniedHandler)
             );
 
         http.addFilterBefore(new LoginAttemptFilter(loginAttemptService, LOGIN_FAILURE_URL),
                 UsernamePasswordAuthenticationFilter.class);
 
         return http.build();
+    }
+
+    @Bean
+    public AccessDeniedHandler accessDeniedHandler(AccessDeniedAuditLogger auditLogger) {
+        AccessDeniedHandlerImpl delegate = new AccessDeniedHandlerImpl();
+        delegate.setErrorPage("/error/403");
+        return (request, response, exception) -> {
+            auditLogger.logUrlDenial(request, org.springframework.security.core.context.SecurityContextHolder
+                    .getContext().getAuthentication());
+            if ("/patient/api/chat".equals(request.getRequestURI())) {
+                response.setStatus(403);
+                response.setCharacterEncoding("UTF-8");
+                response.setContentType("application/json");
+                response.getWriter().write("{\"reply\":\"The assistant is temporarily unavailable. Please try again shortly.\","
+                        + "\"urgency\":\"INFO\",\"suggestedBooking\":null}");
+                return;
+            }
+            delegate.handle(request, response, exception);
+        };
     }
 
     @Bean

@@ -7,6 +7,8 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.example.clinic.dao.*;
 import org.example.clinic.entity.*;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -187,7 +189,7 @@ public class PaymentOrderService {
     public String checkoutUrl(Integer orderId, Integer patientId) {
         if (!midtrans.isConfigured()) throw new MidtransGateway.MidtransNotConfiguredException();
         PaymentOrder order = orderDao.lockById(orderId)
-                .orElseThrow(() -> new IllegalArgumentException("Payment order not found."));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         if (!order.getPatientId().equals(patientId)) throw new SecurityException("Payment order does not belong to this patient.");
         if (order.getStatus() != CommerceOrderStatus.UNPAID) throw new IllegalStateException("This order is not payable.");
         if (order.getOrderType() == CommerceOrderType.APPOINTMENT) {
@@ -289,7 +291,8 @@ public class PaymentOrderService {
 
     @Transactional
     public void refreshStatus(Integer orderId, Integer patientId) {
-        PaymentOrder order = orderDao.lockById(orderId).orElseThrow();
+        PaymentOrder order = orderDao.lockById(orderId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         if (!order.getPatientId().equals(patientId)) throw new SecurityException("Payment order does not belong to this patient.");
         PaymentAttempt attempt = orderDao.findLatestAttempt(orderId).orElseThrow(() -> new IllegalStateException("No payment attempt exists."));
         if (attempt.getStatus() == PaymentAttemptStatus.PAID) return;
@@ -323,6 +326,10 @@ public class PaymentOrderService {
 
     public PaymentOrder findOrder(Integer orderId) {
         return orderDao.findById(orderId).map(this::hydrate).orElseThrow(() -> new IllegalArgumentException("Payment order not found."));
+    }
+
+    public java.util.Optional<PaymentOrder> findOrderIfPresent(Integer orderId) {
+        return orderDao.findById(orderId).map(this::hydrate);
     }
 
     public java.util.Optional<PaymentOrder> findPrescriptionOrder(Integer prescriptionId) {

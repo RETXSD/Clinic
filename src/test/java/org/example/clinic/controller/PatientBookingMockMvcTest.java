@@ -2,6 +2,8 @@ package org.example.clinic.controller;
 
 import org.example.clinic.config.ClinicTime;
 import org.example.clinic.config.SecurityConfig;
+import org.example.clinic.security.AccessDeniedAuditLogger;
+import org.example.clinic.security.AccessPolicy;
 import org.example.clinic.entity.Appointment;
 import org.example.clinic.entity.AppointmentType;
 import org.example.clinic.entity.ClinicOffering;
@@ -55,8 +57,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @WebMvcTest(PatientController.class)
 @AutoConfigureMockMvc
-@Import({SecurityConfig.class, GlobalExceptionHandler.class})
-@WithMockUser(username = "patient@example.com", roles = "PATIENT")
+@Import({SecurityConfig.class, GlobalExceptionHandler.class, AccessDeniedAuditLogger.class, AccessPolicy.class})
+@WithMockUser(username = "patient@example.com", authorities = {"ROLE_PATIENT", "PERM_APPOINTMENT_BOOK"})
 class PatientBookingMockMvcTest {
     private static final String EMAIL = "patient@example.com";
     private static final int OFFERING_ID = 4;

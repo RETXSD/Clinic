@@ -10,6 +10,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
@@ -164,6 +165,7 @@ public class ReceptionistController {
     public record DoctorAppointmentSummary(Doctor doctor, List<Appointment> appointments) {}
 
     @PostMapping("/appointments/{id}/cancel")
+    @PreAuthorize("hasAuthority('PERM_APPOINTMENT_CANCEL_ANY') and @access.canCancelAppointment(#id, authentication)")
     public String cancel(@PathVariable Integer id, RedirectAttributes redirect) {
         Appointment appointment = appointmentService.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
@@ -200,6 +202,7 @@ public class ReceptionistController {
     }
 
     @PostMapping("/queue/{id}/call")
+    @PreAuthorize("hasAuthority('PERM_QUEUE_MANAGE')")
     public String callNext(@PathVariable Integer id, RedirectAttributes redirect) {
         queueService.callNext(id);
         redirect.addFlashAttribute("successMsg", "Patient called.");
@@ -207,6 +210,7 @@ public class ReceptionistController {
     }
 
     @PostMapping("/queue/{id}/done")
+    @PreAuthorize("hasAuthority('PERM_QUEUE_MANAGE')")
     public String markDone(@PathVariable Integer id, RedirectAttributes redirect) {
         queueService.markDone(id);
         redirect.addFlashAttribute("successMsg", "Marked as done.");
@@ -243,6 +247,7 @@ public class ReceptionistController {
     }
 
     @PostMapping("/prescriptions/{prescriptionId}/invoice")
+    @PreAuthorize("hasAuthority('PERM_PRESCRIPTION_PROCESS')")
     public String invoice(@PathVariable Integer prescriptionId,
                           @AuthenticationPrincipal UserDetails ud,
                           RedirectAttributes redirect) {
@@ -259,6 +264,7 @@ public class ReceptionistController {
     }
 
     @PostMapping("/prescriptions/{prescriptionId}/handover")
+    @PreAuthorize("hasAuthority('PERM_PRESCRIPTION_PROCESS')")
     public String handover(@PathVariable Integer prescriptionId,
                            @AuthenticationPrincipal UserDetails ud,
                            RedirectAttributes redirect) {
@@ -295,6 +301,7 @@ public class ReceptionistController {
     }
 
     @PostMapping("/profile")
+    @PreAuthorize("hasAuthority('PERM_PROFILE_EDIT_OWN')")
     public String updateProfile(@Valid @ModelAttribute UserProfileForm form,
                                 BindingResult bindingResult,
                                 @AuthenticationPrincipal UserDetails ud,

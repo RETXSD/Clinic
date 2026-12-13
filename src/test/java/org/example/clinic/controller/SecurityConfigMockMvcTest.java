@@ -2,9 +2,13 @@ package org.example.clinic.controller;
 
 import org.example.clinic.config.SecurityConfig;
 import org.example.clinic.config.ClinicTime;
+import org.example.clinic.security.AccessDeniedAuditLogger;
+import org.example.clinic.security.AccessPolicy;
+import org.example.clinic.security.ClinicPrincipal;
 import org.example.clinic.entity.Appointment;
 import org.example.clinic.entity.AppointmentStatus;
 import org.example.clinic.entity.Doctor;
+import org.example.clinic.entity.PaymentOrder;
 import org.example.clinic.entity.Role;
 import org.example.clinic.entity.Specialization;
 import org.example.clinic.entity.User;
@@ -36,7 +40,9 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
+import org.springframework.http.HttpStatus;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 import java.util.Optional;
@@ -79,6 +85,7 @@ import static org.mockito.Mockito.doThrow;
         properties = {"spring.security.user.name=test", "spring.security.user.password=test"}
 )
 @Import({SecurityConfig.class, GlobalExceptionHandler.class, ClinicTime.class,
+        AccessDeniedAuditLogger.class, AccessPolicy.class,
         SecurityConfigMockMvcTest.FixedClinicClock.class})
 class SecurityConfigMockMvcTest {
     private static final LocalDate CLINIC_TODAY = LocalDate.of(2026, 12, 13);
@@ -278,10 +285,37 @@ class SecurityConfigMockMvcTest {
                         .status(AppointmentStatus.PENDING).build()));
 
         mockMvc.perform(post("/patient/appointments/42/cancel")
-                        .with(user("patient@example.com").roles("PATIENT"))
+                        .with(user(clinicPrincipal("patient@example.com", 3, Role.PATIENT)))
                         .with(csrf()))
                 .andExpect(status().isForbidden())
                 .andExpect(view().name("error/403"));
+    }
+
+    @org.junit.jupiter.api.Test
+    void patientPayingAnotherPatientsOrderGetsForbiddenView() throws Exception {
+        when(paymentOrderService.findOrderIfPresent(77)).thenReturn(Optional.of(
+                PaymentOrder.builder().id(77).patientId(99).build()));
+
+        mockMvc.perform(post("/patient/payments/77/checkout")
+                        .with(user(clinicPrincipal("patient@example.com", 3, Role.PATIENT)))
+                        .with(csrf()))
+                .andExpect(status().isForbidden())
+                .andExpect(view().name("error/403"));
+
+        verify(paymentOrderService, never()).checkoutUrl(77, 3);
+    }
+
+    @org.junit.jupiter.api.Test
+    void unknownPaymentOrderStillGetsNotFoundView() throws Exception {
+        when(paymentOrderService.findOrderIfPresent(404)).thenReturn(Optional.empty());
+        doThrow(new ResponseStatusException(HttpStatus.NOT_FOUND))
+                .when(paymentOrderService).checkoutUrl(404, 3);
+
+        mockMvc.perform(post("/patient/payments/404/checkout")
+                        .with(user(clinicPrincipal("patient@example.com", 3, Role.PATIENT)))
+                        .with(csrf()))
+                .andExpect(status().isNotFound())
+                .andExpect(view().name("error/404"));
     }
 
     @org.junit.jupiter.api.Test
@@ -294,7 +328,7 @@ class SecurityConfigMockMvcTest {
                 .thenReturn(Optional.of(Appointment.builder().id(77).doctorId(21).build()));
 
         mockMvc.perform(get("/doctor/appointments/77/record")
-                        .with(user("doctor@example.com").roles("DOCTOR")))
+                        .with(user(clinicPrincipal("doctor@example.com", 3, Role.DOCTOR))))
                 .andExpect(status().isForbidden())
                 .andExpect(view().name("error/403"));
     }
@@ -305,7 +339,7 @@ class SecurityConfigMockMvcTest {
                 .status(AppointmentStatus.CONFIRMED).build());
 
         mockMvc.perform(post("/doctor/appointments/77/record")
-                        .with(user("doctor@example.com").roles("DOCTOR"))
+                        .with(user(clinicPrincipal("doctor@example.com", 3, Role.DOCTOR)))
                         .with(csrf())
                         .param("complaint", "Headache")
                         .param("diagnosis", "Rest"))
@@ -321,7 +355,7 @@ class SecurityConfigMockMvcTest {
                 .when(medicalRecordService).saveConsultation(any(), anyList());
 
         mockMvc.perform(post("/doctor/appointments/77/record")
-                        .with(user("doctor@example.com").roles("DOCTOR"))
+                        .with(user(clinicPrincipal("doctor@example.com", 3, Role.DOCTOR)))
                         .with(csrf())
                         .param("complaint", "Headache")
                         .param("diagnosis", "Rest"))
@@ -335,7 +369,7 @@ class SecurityConfigMockMvcTest {
                 .status(AppointmentStatus.CONFIRMED).build());
 
         mockMvc.perform(post("/doctor/appointments/77/record")
-                        .with(user("doctor@example.com").roles("DOCTOR"))
+                        .with(user(clinicPrincipal("doctor@example.com", 3, Role.DOCTOR)))
                         .with(csrf())
                         .param("complaint", "Headache")
                         .param("diagnosis", "Rest")
@@ -352,7 +386,7 @@ class SecurityConfigMockMvcTest {
                 .status(AppointmentStatus.PENDING).build());
 
         mockMvc.perform(post("/doctor/appointments/77/record")
-                        .with(user("doctor@example.com").roles("DOCTOR"))
+                        .with(user(clinicPrincipal("doctor@example.com", 3, Role.DOCTOR)))
                         .with(csrf())
                         .param("complaint", "Headache")
                         .param("diagnosis", "Rest"))
@@ -366,7 +400,7 @@ class SecurityConfigMockMvcTest {
         when(appointmentService.findById(404)).thenReturn(Optional.empty());
 
         mockMvc.perform(get("/doctor/appointments/404/record")
-                        .with(user("doctor@example.com").roles("DOCTOR")))
+                        .with(user(clinicPrincipal("doctor@example.com", 3, Role.DOCTOR))))
                 .andExpect(status().isNotFound())
                 .andExpect(view().name("error/404"));
     }
@@ -376,7 +410,7 @@ class SecurityConfigMockMvcTest {
         when(appointmentService.findById(404)).thenReturn(Optional.empty());
 
         mockMvc.perform(post("/doctor/appointments/404/record")
-                        .with(user("doctor@example.com").roles("DOCTOR"))
+                        .with(user(clinicPrincipal("doctor@example.com", 3, Role.DOCTOR)))
                         .with(csrf())
                         .param("complaint", "Headache")
                         .param("diagnosis", "Rest"))
@@ -389,7 +423,7 @@ class SecurityConfigMockMvcTest {
         when(appointmentService.findById(404)).thenReturn(Optional.empty());
 
         mockMvc.perform(post("/patient/appointments/404/cancel")
-                        .with(user("patient@example.com").roles("PATIENT"))
+                        .with(user(clinicPrincipal("patient@example.com", 3, Role.PATIENT)))
                         .with(csrf()))
                 .andExpect(status().isNotFound())
                 .andExpect(view().name("error/404"));
@@ -400,7 +434,7 @@ class SecurityConfigMockMvcTest {
         when(appointmentService.findById(404)).thenReturn(Optional.empty());
 
         mockMvc.perform(post("/receptionist/appointments/404/cancel")
-                        .with(user("receptionist@example.com").roles("RECEPTIONIST"))
+                        .with(user(clinicPrincipal("receptionist@example.com", 2, Role.RECEPTIONIST)))
                         .with(csrf()))
                 .andExpect(status().isNotFound())
                 .andExpect(view().name("error/404"));
@@ -412,7 +446,7 @@ class SecurityConfigMockMvcTest {
                 .when(userService).register("New User", "new@example.com", "password123", "PATIENT");
 
         mockMvc.perform(post("/admin/users/create")
-                        .with(user("admin@example.com").roles("ADMIN"))
+                        .with(user(clinicPrincipal("admin@example.com", 1, Role.ADMIN)))
                         .with(csrf())
                         .param("name", "New User")
                         .param("email", "new@example.com")
@@ -429,7 +463,7 @@ class SecurityConfigMockMvcTest {
                         "New Doctor", "doctor.new@example.com", "password123", Specialization.GENERAL);
 
         mockMvc.perform(post("/admin/doctors/create")
-                        .with(user("admin@example.com").roles("ADMIN"))
+                        .with(user(clinicPrincipal("admin@example.com", 1, Role.ADMIN)))
                         .with(csrf())
                         .param("name", "New Doctor")
                         .param("email", "doctor.new@example.com")
@@ -444,6 +478,10 @@ class SecurityConfigMockMvcTest {
                 : email.startsWith("receptionist") ? Role.RECEPTIONIST
                 : email.startsWith("doctor") ? Role.DOCTOR : Role.PATIENT;
         return User.builder().id(role.ordinal() + 1).name("Test User").email(email).role(role).build();
+    }
+
+    private ClinicPrincipal clinicPrincipal(String email, int id, Role role) {
+        return new ClinicPrincipal(id, email, "unused", List.of(() -> "ROLE_" + role.name()));
     }
 
     private void prepareDoctorRecordAppointment(Appointment appointment) {

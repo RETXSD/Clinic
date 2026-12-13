@@ -1,5 +1,9 @@
 package org.example.clinic.controller;
 
+import jakarta.servlet.http.HttpServletRequest;
+import org.example.clinic.security.AccessDeniedAuditLogger;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
@@ -23,9 +27,21 @@ import org.slf4j.LoggerFactory;
 public class GlobalExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+    private final AccessDeniedAuditLogger auditLogger;
+
+    public GlobalExceptionHandler(AccessDeniedAuditLogger auditLogger) {
+        this.auditLogger = auditLogger;
+    }
 
     @ExceptionHandler(SecurityException.class)
-    public ModelAndView handleSecurityException(SecurityException exception) {
+    public ModelAndView handleSecurityException(SecurityException exception, HttpServletRequest request) {
+        auditLogger.logMethodDenial(request, SecurityContextHolder.getContext().getAuthentication());
+        return errorPage("error/403", HttpStatus.FORBIDDEN);
+    }
+
+    @ExceptionHandler(AccessDeniedException.class)
+    public ModelAndView handleAccessDeniedException(AccessDeniedException exception, HttpServletRequest request) {
+        auditLogger.logMethodDenial(request, SecurityContextHolder.getContext().getAuthentication());
         return errorPage("error/403", HttpStatus.FORBIDDEN);
     }
 

@@ -42,6 +42,12 @@ DEEPSEEK_MODEL=deepseek-flash
 
 When `DEEPSEEK_API_KEY` is blank, the assistant reports that it is not configured. `deepseek.connect-timeout-seconds` defaults to 10 and `deepseek.read-timeout-seconds` defaults to 60; configure `DEEPSEEK_CONNECT_TIMEOUT_SECONDS` or `DEEPSEEK_READ_TIMEOUT_SECONDS` to change them. Both values must be at least 1 second. After changing `.env`, restart the application. TODO: verify the current DeepSeek account steps and model availability with the provider; those details are outside this repository.
 
+### Assistant output contract
+
+The model must return a JSON object with `answer` (required, trimmed, at most 1,500 characters), `urgency` (`EMERGENCY`, `URGENT`, `ROUTINE`, or `INFO`), and `recommended_specialization` (a `Specialization` enum name or `null`). Unknown extra fields are ignored; invalid urgency becomes `INFO`, and an unknown specialization becomes `null`.
+
+`EMERGENCY` means life-threatening now, `URGENT` means care is needed within 24 hours, `ROUTINE` means book a normal visit, and `INFO` means a general question. Blank, invalid, or unusable JSON content is retried once; if the retry is still invalid, the service returns a safe generic failure. HTTP and connection failures are not retried. Keyword-detected emergencies always override model urgency, and the fixed CPR response remains an emergency response.
+
 ## Midtrans sandbox
 
 The app selects Midtrans production endpoints only when `MIDTRANS_MODE=production`; other values select sandbox endpoints. For sandbox use, configure a sandbox server key and keep the mode as `sandbox`:

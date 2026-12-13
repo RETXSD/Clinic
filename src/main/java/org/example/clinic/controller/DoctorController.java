@@ -11,6 +11,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -112,13 +113,13 @@ public class DoctorController {
 
     // ── Write / view medical record ───────────────────────────────────────────
     @GetMapping("/appointments/{appointmentId}/record")
+    @PreAuthorize("hasAuthority('PERM_RECORD_WRITE_ASSIGNED') and @access.canAccessRecord(#appointmentId, authentication)")
     public String recordForm(@AuthenticationPrincipal UserDetails ud,
                              @PathVariable Integer appointmentId, Model model) {
         User user = currentUser(ud);
         Doctor doctor = doctorService.findByUserId(user.getId()).orElseThrow();
         Appointment appointment = appointmentService.findById(appointmentId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
-        if (!doctor.getId().equals(appointment.getDoctorId())) throw new SecurityException("This appointment is not assigned to this doctor.");
         var existing = medicalRecordService.findByAppointmentId(appointmentId).orElse(null);
         if (existing != null) {
             existing.setPrescription(medicalRecordService.findPrescriptionByMedicalRecordId(existing.getId()).orElse(null));
@@ -134,6 +135,7 @@ public class DoctorController {
     }
 
     @PostMapping("/appointments/{appointmentId}/record")
+    @PreAuthorize("hasAuthority('PERM_RECORD_WRITE_ASSIGNED') and @access.canAccessRecord(#appointmentId, authentication)")
     public String saveRecord(@AuthenticationPrincipal UserDetails ud,
                              @PathVariable Integer appointmentId,
                              @RequestParam String complaint,
@@ -148,7 +150,6 @@ public class DoctorController {
         Appointment appointment = appointmentService.findById(appointmentId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         try {
-            if (!doctor.getId().equals(appointment.getDoctorId())) throw new SecurityException("This appointment is not assigned to this doctor.");
             if (appointment.getStatus() != AppointmentStatus.CONFIRMED) throw new IllegalStateException("The appointment has not been paid or has already been completed.");
             if (medicalRecordService.findByAppointmentId(appointmentId).isPresent()) throw new IllegalStateException("A medical record already exists for this appointment.");
 
@@ -204,6 +205,7 @@ public class DoctorController {
     }
 
     @PostMapping("/profile")
+    @PreAuthorize("hasAuthority('PERM_PROFILE_EDIT_OWN')")
     public String updateProfile(@Valid @ModelAttribute UserProfileForm form,
                                 BindingResult bindingResult,
                                 @AuthenticationPrincipal UserDetails ud,

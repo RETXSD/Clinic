@@ -1,6 +1,8 @@
 package org.example.clinic.controller;
 
 import org.example.clinic.config.SecurityConfig;
+import org.example.clinic.security.AccessDeniedAuditLogger;
+import org.example.clinic.security.ClinicPrincipal;
 import org.example.clinic.entity.DayOfWeek;
 import org.example.clinic.entity.Doctor;
 import org.example.clinic.entity.DoctorSchedule;
@@ -24,8 +26,8 @@ import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.UserRequestPostProcessor;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -55,7 +57,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         controllers = AdminController.class,
         properties = {"spring.security.user.name=test", "spring.security.user.password=test"}
 )
-@Import({SecurityConfig.class, GlobalExceptionHandler.class})
+@Import({SecurityConfig.class, GlobalExceptionHandler.class, AccessDeniedAuditLogger.class})
 class AdminDoctorScheduleControllerTest {
 
     private static final Integer DOCTOR_ID = 5;
@@ -327,8 +329,8 @@ class AdminDoctorScheduleControllerTest {
         verify(doctorService, never()).saveSchedule(any(DoctorSchedule.class));
     }
 
-    private UserRequestPostProcessor admin() {
-        return user(ADMIN_EMAIL).roles("ADMIN");
+    private RequestPostProcessor admin() {
+        return user(new ClinicPrincipal(1, ADMIN_EMAIL, "unused", List.of(() -> "ROLE_ADMIN")));
     }
 
     private Doctor doctor(Integer id) {

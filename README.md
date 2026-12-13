@@ -79,6 +79,8 @@ Untuk integrasi DeepSeek dan Midtrans, salin `.env.example` menjadi `.env`, lalu
 
 Secara default aplikasi berjalan di `http://localhost:8081`. Petunjuk AI Assistant, Midtrans Sandbox, dan migrasi database ada di [docs/SETUP.md](docs/SETUP.md).
 
+Model role, permission, dan aturan kepemilikan resource dijelaskan di [docs/RBAC.md](docs/RBAC.md).
+
 ## Skrip database
 
 - `database/schema.sql` membuat skema final untuk instalasi baru, termasuk jadwal dokter mingguan dengan kuota pasien.

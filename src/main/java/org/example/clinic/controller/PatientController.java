@@ -12,6 +12,7 @@ import org.example.clinic.controller.form.UserProfileForm;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -137,6 +138,7 @@ public class PatientController {
     }
 
     @PostMapping("/appointments/book")
+    @PreAuthorize("hasAuthority('PERM_APPOINTMENT_BOOK')")
     public String bookAppointment(@AuthenticationPrincipal UserDetails ud,
                                   @RequestParam Integer offeringId,
                                   @RequestParam(required = false) String slot,
@@ -211,11 +213,11 @@ public class PatientController {
 
     // ── Cancel appointment ────────────────────────────────────────────────────
     @PostMapping("/appointments/{id}/cancel")
+    @PreAuthorize("hasAuthority('PERM_APPOINTMENT_CANCEL_OWN') and @access.canCancelAppointment(#id, authentication)")
     public String cancelAppointment(@AuthenticationPrincipal UserDetails ud, @PathVariable Integer id, RedirectAttributes redirect) {
         User user = currentUser(ud);
         Appointment appointment = appointmentService.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
-        if (!appointment.getPatientId().equals(user.getId())) throw new SecurityException("This appointment does not belong to your account.");
         if (appointment.getStatus() != AppointmentStatus.PENDING) {
             redirect.addFlashAttribute("errorMsg", "Only legacy pending appointments can be cancelled online. Contact the clinic for help with appointments awaiting payment or already paid.");
             return "redirect:/patient/appointments";
@@ -290,6 +292,7 @@ public class PatientController {
     }
 
     @PostMapping("/payments/{orderId}/checkout")
+    @PreAuthorize("hasAuthority('PERM_PAYMENT_OWN') and @access.canPayOrder(#orderId, authentication)")
     public String checkout(@AuthenticationPrincipal UserDetails ud, @PathVariable Integer orderId, RedirectAttributes redirect) {
         try {
             return "redirect:" + paymentOrderService.checkoutUrl(orderId, currentUser(ud).getId());
@@ -303,6 +306,7 @@ public class PatientController {
     }
 
     @PostMapping("/payments/{orderId}/refresh")
+    @PreAuthorize("hasAuthority('PERM_PAYMENT_OWN') and @access.canPayOrder(#orderId, authentication)")
     public String refreshPayment(@AuthenticationPrincipal UserDetails ud, @PathVariable Integer orderId, RedirectAttributes redirect) {
         try {
             paymentOrderService.refreshStatus(orderId, currentUser(ud).getId());
@@ -326,6 +330,7 @@ public class PatientController {
     }
 
     @PostMapping("/profile")
+    @PreAuthorize("hasAuthority('PERM_PROFILE_EDIT_OWN')")
     public String updateProfile(@Valid @ModelAttribute UserProfileForm form,
                                 BindingResult bindingResult,
                                 @AuthenticationPrincipal UserDetails ud,

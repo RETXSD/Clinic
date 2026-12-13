@@ -2,6 +2,7 @@ package org.example.clinic.controller;
 
 import org.example.clinic.config.ClinicTime;
 import org.example.clinic.entity.User;
+import org.example.clinic.security.AccessDeniedAuditLogger;
 import org.example.clinic.service.AppointmentBookingService;
 import org.example.clinic.service.BookableSlotService;
 import org.example.clinic.service.AppointmentService;
@@ -75,6 +76,8 @@ class UserInputValidationTest {
     private AppointmentBookingService appointmentBookingService;
     @MockBean
     private BookableSlotService bookableSlotService;
+    @MockBean
+    private AccessDeniedAuditLogger accessDeniedAuditLogger;
 
     @BeforeEach
     void setUpPatient() {

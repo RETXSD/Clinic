@@ -9,6 +9,7 @@ import org.example.clinic.entity.*;
 import org.example.clinic.service.*;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Controller;
@@ -89,6 +90,7 @@ public class AdminController {
     }
 
     @PostMapping("/users/create")
+    @PreAuthorize("hasAuthority('PERM_USER_MANAGE')")
     public String createUser(@Valid @ModelAttribute UserCreationForm form,
                              BindingResult bindingResult,
                              @RequestParam String role,
@@ -121,6 +123,7 @@ public class AdminController {
     }
 
     @PostMapping("/users/{id}/delete")
+    @PreAuthorize("hasAuthority('PERM_USER_MANAGE')")
     public String deleteUser(@PathVariable Integer id, RedirectAttributes redirect) {
         userService.deleteById(id);
         redirect.addFlashAttribute("successMsg", "User deleted.");
@@ -166,6 +169,7 @@ public class AdminController {
     }
 
     @PostMapping("/doctors/{id}/schedules/create")
+    @PreAuthorize("hasAuthority('PERM_SCHEDULE_MANAGE')")
     public String createDoctorSchedule(@PathVariable Integer id,
                                        @RequestParam(required = false) String dayOfWeek,
                                        @RequestParam(required = false) String startTime,
@@ -194,6 +198,7 @@ public class AdminController {
     }
 
     @PostMapping("/doctors/{id}/schedules/{scheduleId}/quota")
+    @PreAuthorize("hasAuthority('PERM_SCHEDULE_MANAGE')")
     public String updateDoctorScheduleQuota(@PathVariable Integer id,
                                             @PathVariable Integer scheduleId,
                                             @RequestParam(required = false) String quota,
@@ -213,6 +218,7 @@ public class AdminController {
     }
 
     @PostMapping("/doctors/{id}/schedules/{scheduleId}/delete")
+    @PreAuthorize("hasAuthority('PERM_SCHEDULE_MANAGE')")
     public String deleteDoctorSchedule(@PathVariable Integer id,
                                        @PathVariable Integer scheduleId,
                                        RedirectAttributes redirect) {
@@ -258,6 +264,7 @@ public class AdminController {
     }
 
     @PostMapping("/doctors/create")
+    @PreAuthorize("hasAuthority('PERM_DOCTOR_MANAGE')")
     public String createDoctor(@Valid @ModelAttribute UserCreationForm form,
                                BindingResult bindingResult,
                                @RequestParam String specialization,
@@ -291,6 +298,7 @@ public class AdminController {
     }
 
     @PostMapping("/doctors/{id}/toggle")
+    @PreAuthorize("hasAuthority('PERM_DOCTOR_MANAGE')")
     public String toggleDoctor(@PathVariable Integer id, RedirectAttributes redirect) {
         doctorService.findById(id).ifPresent(d -> {
             d.setActive(!d.isActive());
@@ -301,6 +309,7 @@ public class AdminController {
     }
 
     @PostMapping("/doctors/{id}/delete")
+    @PreAuthorize("hasAuthority('PERM_DOCTOR_MANAGE')")
     public String deleteDoctor(@PathVariable Integer id, RedirectAttributes redirect) {
         try {
             doctorService.deleteById(id);
@@ -325,6 +334,7 @@ public class AdminController {
     }
 
     @PostMapping("/medicines/create")
+    @PreAuthorize("hasAuthority('PERM_MEDICINE_MANAGE')")
     public String createMedicine(@RequestParam String name,
                                  @RequestParam String unit,
                                  @RequestParam String price,
@@ -342,6 +352,7 @@ public class AdminController {
     }
 
     @PostMapping("/medicines/{id}/delete")
+    @PreAuthorize("hasAuthority('PERM_MEDICINE_MANAGE')")
     public String deleteMedicine(@PathVariable Integer id, RedirectAttributes redirect) {
         medicineService.deleteById(id);
         redirect.addFlashAttribute("successMsg", "Medicine deleted.");
@@ -349,6 +360,7 @@ public class AdminController {
     }
 
     @PostMapping("/medicines/{id}/stock")
+    @PreAuthorize("hasAuthority('PERM_MEDICINE_MANAGE')")
     public String updateStock(@PathVariable Integer id,
                               @RequestParam Integer stock,
                               RedirectAttributes redirect) {

@@ -1,6 +1,8 @@
 package org.example.clinic.controller;
 
 import org.example.clinic.config.SecurityConfig;
+import org.example.clinic.security.AccessDeniedAuditLogger;
+import org.example.clinic.security.ClinicPrincipal;
 import org.example.clinic.entity.AppointmentType;
 import org.example.clinic.entity.ClinicOffering;
 import org.example.clinic.service.ClinicOfferingService;
@@ -18,6 +20,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import java.math.BigDecimal;
 import java.util.Optional;
+import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
@@ -31,7 +34,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(controllers = ClinicOfferingController.class)
-@Import({SecurityConfig.class, GlobalExceptionHandler.class})
+@Import({SecurityConfig.class, GlobalExceptionHandler.class, AccessDeniedAuditLogger.class})
 class ClinicOfferingSpecializationTest {
     @Autowired
     private MockMvc mockMvc;
@@ -51,7 +54,7 @@ class ClinicOfferingSpecializationTest {
     @ValueSource(strings = {"MCU", "SPECIALIST"})
     void creatingEitherOfferingTypeRequiresSpecialization(String type) throws Exception {
         mockMvc.perform(post("/admin/services/new")
-                        .with(user("admin@example.com").roles("ADMIN")).with(csrf())
+                        .with(user(admin())).with(csrf())
                         .param("code", "TEST-SERVICE")
                         .param("name", "Test service")
                         .param("type", type)
@@ -74,7 +77,7 @@ class ClinicOfferingSpecializationTest {
                 .price(new BigDecimal("100000")).durationMinutes(30).active(true).build()));
 
         mockMvc.perform(post("/admin/services/12/edit")
-                        .with(user("admin@example.com").roles("ADMIN")).with(csrf())
+                        .with(user(admin())).with(csrf())
                         .param("code", "TEST-SERVICE")
                         .param("name", "Test service")
                         .param("type", type)
@@ -87,5 +90,10 @@ class ClinicOfferingSpecializationTest {
                         "Choose a specialization for this service offering."));
 
         verify(offeringService, never()).update(any(ClinicOffering.class));
+    }
+
+    private ClinicPrincipal admin() {
+        return new ClinicPrincipal(1, "admin@example.com", "unused",
+                List.of(() -> "ROLE_ADMIN"));
     }
 }

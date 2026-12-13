@@ -12,6 +12,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.server.ResponseStatusException;
@@ -62,6 +63,7 @@ public class ClinicOfferingController {
     }
 
     @PostMapping("/{id}/edit")
+    @PreAuthorize("hasAuthority('PERM_SERVICE_MANAGE')")
     public String update(@PathVariable Integer id,
                          @RequestParam String code,
                          @RequestParam String name,
@@ -97,6 +99,7 @@ public class ClinicOfferingController {
     }
 
     @PostMapping("/new")
+    @PreAuthorize("hasAuthority('PERM_SERVICE_MANAGE')")
     public String create(@RequestParam String code, @RequestParam String name, @RequestParam String type,
                          @RequestParam(required = false) String specialization,
                          @RequestParam(required = false) String description,
@@ -120,6 +123,7 @@ public class ClinicOfferingController {
     }
 
     @PostMapping("/{id}/price")
+    @PreAuthorize("hasAuthority('PERM_SERVICE_PRICE_EDIT')")
     public String updatePrice(@PathVariable Integer id, @RequestParam BigDecimal price, RedirectAttributes redirect) {
         try {
             if (price.signum() <= 0 || price.stripTrailingZeros().scale() > 0) throw new IllegalArgumentException("Price must be a whole Rupiah amount greater than zero.");
@@ -137,6 +141,7 @@ public class ClinicOfferingController {
     }
 
     @PostMapping("/{id}/toggle")
+    @PreAuthorize("hasAuthority('PERM_SERVICE_MANAGE')")
     public String toggle(@PathVariable Integer id, @RequestParam boolean active, RedirectAttributes redirect) {
         offeringService.setActive(id, active);
         redirect.addFlashAttribute("successMsg", active ? "Service offering activated." : "Service offering hidden from new bookings.");

@@ -24,7 +24,7 @@
       </div>
 
       <div class="assistant-config-notice" th:if="${!chatbotConfigured}" role="status">
-        Chatbot is not active. Set <code>DEEPSEEK_API_KEY</code>, then restart the application.
+        The assistant is temporarily unavailable. Please try again shortly.
       </div>
 
       <section class="assistant-card" aria-label="AI chat">
@@ -59,7 +59,8 @@
             <i class="fas fa-arrow-up"></i>
           </button>
         </form>
-        <p class="assistant-disclaimer">AI can be inaccurate and does not replace a doctor. Do not send personal data or sensitive medical information. Messages are sent to DeepSeek to generate replies, and conversations are not stored by this application.</p>
+        <p class="assistant-disclaimer">AI can be inaccurate and does not replace a doctor.</p>
+        <p class="assistant-privacy-notice">Messages are processed by an external AI service (DeepSeek). Do not enter your name, ID numbers or other personal details.</p>
       </section>
     </main>
   </div>
@@ -85,15 +86,32 @@
         .trim();
     }
 
-    function addMessage(role, text, label) {
+    function addMessage(role, text, label, details = {}) {
       const wrapper = document.createElement('div');
       wrapper.className = `assistant-message ${role === 'user' ? 'assistant-message-user' : 'assistant-message-bot'}`;
+      if (role === 'assistant' && details.urgency === 'EMERGENCY') {
+        const notice = document.createElement('div');
+        notice.className = 'assistant-emergency-notice';
+        notice.setAttribute('role', 'alert');
+        notice.textContent = 'Emergency: Please seek immediate medical help.';
+        wrapper.appendChild(notice);
+      }
       const bubble = document.createElement('div');
       bubble.className = 'assistant-bubble';
       bubble.textContent = role === 'assistant' ? cleanAssistantText(text) : text;
+      wrapper.appendChild(bubble);
+      const booking = details.suggestedBooking;
+      if (role === 'assistant' && booking && Number.isSafeInteger(booking.offeringId) && booking.offeringId > 0
+          && typeof booking.offeringName === 'string') {
+        const link = document.createElement('a');
+        link.className = 'assistant-booking-link';
+        link.href = `/patient/appointments/book?offeringId=${booking.offeringId}`;
+        link.textContent = `Book: ${booking.offeringName}`;
+        wrapper.appendChild(link);
+      }
       const caption = document.createElement('time');
       caption.textContent = label || (role === 'user' ? 'You' : 'Clinic Assistant');
-      wrapper.append(bubble, caption);
+      wrapper.appendChild(caption);
       messages.appendChild(wrapper);
       messages.scrollTop = messages.scrollHeight;
       return wrapper;
@@ -125,7 +143,10 @@
         pending.remove();
         if (!response.ok) throw new Error(data.reply || 'The message could not be processed.');
         const cleanReply = cleanAssistantText(data.reply);
-        addMessage('assistant', cleanReply);
+        addMessage('assistant', cleanReply, undefined, {
+          urgency: data.urgency,
+          suggestedBooking: data.suggestedBooking
+        });
         conversation.push({ role: 'user', content: message }, { role: 'assistant', content: cleanReply });
       } catch (error) {
         pending.remove();

@@ -42,6 +42,7 @@ import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.doThrow;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -74,6 +75,8 @@ class GlobalExceptionHandlerTest {
     @MockBean
     private AppointmentService appointmentService;
     @MockBean
+    private org.example.clinic.service.AppointmentChangeService appointmentChangeService;
+    @MockBean
     private DoctorService doctorService;
     @MockBean
     private MedicalRecordService medicalRecordService;
@@ -93,6 +96,10 @@ class GlobalExceptionHandlerTest {
     private BookableSlotService bookableSlotService;
     @MockBean
     private AppointmentBookingService appointmentBookingService;
+    @MockBean
+    private org.example.clinic.service.RescheduleOfferService rescheduleOfferService;
+    @MockBean
+    private org.example.clinic.service.ForcedRescheduleService forcedRescheduleService;
 
     @BeforeEach
     void setUpPatient() {
@@ -104,11 +111,8 @@ class GlobalExceptionHandlerTest {
 
     @Test
     void serviceSecurityExceptionDuringCancellationReturnsForbiddenView() throws Exception {
-        when(appointmentService.findById(42))
-                .thenReturn(Optional.of(Appointment.builder().id(42).patientId(2)
-                        .status(org.example.clinic.entity.AppointmentStatus.PENDING).build()));
         doThrow(new SecurityException("appointment ownership check rejected the cancellation"))
-                .when(appointmentService).cancel(42);
+                .when(appointmentChangeService).cancel(eq(42), any(), isNull());
 
         mockMvc.perform(post("/patient/appointments/42/cancel"))
                 .andExpect(status().isForbidden())
@@ -117,14 +121,13 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
-    void unexpectedMvcExceptionReturns500ViewWithoutLeakingMessage() throws Exception {
-        when(appointmentService.findById(42)).thenThrow(new RuntimeException("database-secret-detail"));
+    void unexpectedCancellationFailureUsesGenericFlashMessage() throws Exception {
+        doThrow(new RuntimeException("database-secret-detail"))
+                .when(appointmentChangeService).cancel(eq(42), any(), isNull());
 
         mockMvc.perform(post("/patient/appointments/42/cancel"))
-                .andExpect(status().isInternalServerError())
-                .andExpect(view().name("error/500"))
-                .andExpect(content().string(containsString("Something went wrong while processing your request.")))
-                .andExpect(content().string(not(containsString("database-secret-detail"))));
+                .andExpect(status().is3xxRedirection())
+                .andExpect(flash().attribute("errorMsg", "Something went wrong. Please try again."));
     }
 
     @Test

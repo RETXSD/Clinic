@@ -24,6 +24,7 @@ public class PaymentOrderService {
 
     private final PaymentOrderDao orderDao;
     private final AppointmentService appointmentService;
+    private final AppointmentChangeService appointmentChangeService;
     private final MedicalRecordDao medicalRecordDao;
     private final PrescriptionDao prescriptionDao;
     private final PrescriptionItemDao prescriptionItemDao;
@@ -35,6 +36,7 @@ public class PaymentOrderService {
 
     public PaymentOrderService(PaymentOrderDao orderDao,
                                AppointmentService appointmentService,
+                               AppointmentChangeService appointmentChangeService,
                                MedicalRecordDao medicalRecordDao,
                                PrescriptionDao prescriptionDao,
                                PrescriptionItemDao prescriptionItemDao,
@@ -45,6 +47,7 @@ public class PaymentOrderService {
                                PaymentExpirySettings expirySettings) {
         this.orderDao = orderDao;
         this.appointmentService = appointmentService;
+        this.appointmentChangeService = appointmentChangeService;
         this.medicalRecordDao = medicalRecordDao;
         this.prescriptionDao = prescriptionDao;
         this.prescriptionItemDao = prescriptionItemDao;
@@ -393,16 +396,23 @@ public class PaymentOrderService {
     }
 
     private void cancelUnpaidAppointmentOrder(PaymentOrder order) {
-        orderDao.updateOrderStatus(order.getId(), CommerceOrderStatus.CANCELLED.name(), false);
         Appointment appointment = appointmentService.findById(order.getReferenceId()).orElse(null);
         if (appointment != null && appointment.getStatus() == AppointmentStatus.APPROVED_AWAITING_PAYMENT) {
-            appointmentService.cancel(appointment.getId());
+            appointmentChangeService.cancel(appointment.getId(),
+                    new Actor(Actor.Role.SYSTEM, null), "Payment expired or failed");
+        } else {
+            orderDao.updateOrderStatus(order.getId(), CommerceOrderStatus.CANCELLED.name(), false);
         }
     }
 
     private void fulfill(PaymentOrder order) {
         if (order.getOrderType() == CommerceOrderType.APPOINTMENT) {
-            Appointment appointment = appointmentService.findById(order.getReferenceId()).orElseThrow();
+            Appointment appointment = appointmentService.lockById(order.getReferenceId()).orElseThrow();
+            if (order.getStatus() == CommerceOrderStatus.CANCELLED
+                    || appointment.getStatus() == AppointmentStatus.CANCELLED) {
+                appointmentChangeService.requestRefundForLatePayment(order, appointment);
+                return;
+            }
             if (appointment.getStatus() == AppointmentStatus.APPROVED_AWAITING_PAYMENT) {
                 appointmentService.confirm(appointment.getId());
                 if (appointment.getDoctorId() != null) {

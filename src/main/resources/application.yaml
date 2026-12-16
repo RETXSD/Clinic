@@ -42,6 +42,17 @@ clinic:
     horizon-days: ${CLINIC_BOOKING_HORIZON_DAYS:14}
     # Maximum outstanding unpaid appointment bookings per patient.
     max-unpaid-per-patient: ${CLINIC_BOOKING_MAX_UNPAID_PER_PATIENT:2}
+  cancel:
+    # Minimum notice for patient cancellation of paid, confirmed appointments.
+    cutoff-hours: ${CLINIC_CANCEL_CUTOFF_HOURS:2}
+  reschedule:
+    max-patient-changes: ${CLINIC_RESCHEDULE_MAX_PATIENT_CHANGES:2}
+    cutoff-hours: ${CLINIC_RESCHEDULE_CUTOFF_HOURS:2}
+    offer-valid-hours: ${CLINIC_RESCHEDULE_OFFER_VALID_HOURS:48}
+    grace-minutes: ${CLINIC_RESCHEDULE_GRACE_MINUTES:30}
+    auto-cancel-days: ${CLINIC_RESCHEDULE_AUTO_CANCEL_DAYS:14}
+    scan-interval-ms: ${CLINIC_RESCHEDULE_SCAN_INTERVAL_MS:300000}
+    job-enabled: ${CLINIC_RESCHEDULE_JOB_ENABLED:true}
   payments:
     # Shared expiry used by Midtrans Snap and unpaid-order cleanup, in minutes.
     expiry-minutes: ${CLINIC_PAYMENTS_EXPIRY_MINUTES:60}

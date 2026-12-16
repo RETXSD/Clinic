@@ -28,7 +28,13 @@ public class Appointment {
     private LocalTime endTime;
     private Integer scheduleId;
     private Integer seatNo;
+    private int rescheduleCount;
+    private RescheduleReason rescheduleReason;
+    private LocalDateTime rescheduleRequestedAt;
     private AppointmentStatus status;
+    private LocalDateTime cancelledAt;
+    private AppointmentCancelledBy cancelledBy;
+    private String cancelReason;
     private String notes;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;

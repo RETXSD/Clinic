@@ -54,30 +54,7 @@
                 th:action="@{/patient/appointments/book}" method="post">
             <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
             <input type="hidden" name="offeringId" th:value="${selectedOffering.id}"/>
-            <div class="bookable-slots-scroll" style="overflow-x:auto;margin-bottom:18px">
-              <table style="min-width:680px;width:100%">
-                <thead><tr><th>Day</th><th>Time</th><th>Slots</th><th>Doctor</th></tr></thead>
-                <tbody>
-                <tr th:each="slot : ${slots}">
-                  <td>
-                    <label style="display:flex;gap:8px;align-items:center;margin:0">
-                      <input type="radio" name="slot" required
-                             th:value="${slot.selectionValue()}"
-                             th:disabled="${slot.full}"/>
-                      <span th:text="${slot.displayDate()}">Mon, 14 Dec 2026</span>
-                    </label>
-                  </td>
-                  <td th:text="${slot.displayTime()}">08:00–12:00</td>
-                  <td>
-                    <span th:if="${slot.full}">Full</span>
-                    <span th:unless="${slot.full}"
-                          th:text="${slot.remaining + ' of ' + slot.quota + ' left'}">3 of 10 left</span>
-                  </td>
-                  <td th:text="${slot.doctorName}">Doctor name</td>
-                </tr>
-                </tbody>
-              </table>
-            </div>
+            <th:block th:replace="~{patient/fragments/slot-table :: slotTable(${slots})}"></th:block>
             <div class="form-group">
               <label class="form-label" for="notes">Notes for the clinic (optional)</label>
               <textarea id="notes" name="notes" class="form-control" rows="3" maxlength="1000"

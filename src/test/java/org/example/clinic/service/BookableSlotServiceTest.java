@@ -19,11 +19,13 @@ import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -34,6 +36,7 @@ class BookableSlotServiceTest {
 
     @Mock private DoctorService doctorService;
     @Mock private AppointmentService appointmentService;
+    @Mock private DoctorTimeOffService doctorTimeOffService;
 
     private BookableSlotService bookableSlotService;
 
@@ -41,7 +44,10 @@ class BookableSlotServiceTest {
     void setUp() {
         ClinicTime clinicTime = new ClinicTime(
                 Clock.fixed(Instant.parse("2026-12-14T02:00:00Z"), ZoneId.of("UTC")), "Asia/Jakarta");
-        bookableSlotService = new BookableSlotService(doctorService, appointmentService, clinicTime, 14);
+        bookableSlotService = new BookableSlotService(doctorService, appointmentService,
+                doctorTimeOffService, clinicTime, 14);
+        lenient().when(doctorTimeOffService.findUnavailableDates(anyCollection(), org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any())).thenReturn(Set.of());
     }
 
     @Test
@@ -146,6 +152,21 @@ class BookableSlotServiceTest {
 
         verify(doctorService, never()).findSchedulesByDoctorIds(anyCollection());
         verifyNoInteractions(appointmentService);
+    }
+
+    @Test
+    void removesDatesThatFallWithinDoctorTimeOff() {
+        Doctor doctor = doctor(1, "Alice", true, Specialization.GENERAL);
+        LocalDate absentDate = TODAY.plusDays(1);
+        when(doctorService.findAllActive()).thenReturn(List.of(doctor));
+        when(doctorService.findSchedulesByDoctorIds(List.of(1))).thenReturn(List.of(
+                schedule(8, 1, DayOfWeek.TUESDAY, "10:00", "11:00", 4)));
+        when(doctorTimeOffService.findUnavailableDates(anyCollection(), eq(TODAY), eq(TODAY.plusDays(13))))
+                .thenReturn(Set.of(new DoctorDateKey(1, absentDate)));
+
+        List<BookableSlot> slots = bookableSlotService.findBookable(Specialization.GENERAL);
+
+        assertThat(slots).noneMatch(slot -> slot.date().equals(absentDate));
     }
 
     private Doctor doctor(int id, String name, boolean active, Specialization specialization) {

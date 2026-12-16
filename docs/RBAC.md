@@ -8,10 +8,10 @@ Authorities are built in code from the user's `Role`: each principal keeps `ROLE
 
 | Role | Permissions |
 | --- | --- |
-| ADMIN | `USER_MANAGE`, `DOCTOR_MANAGE`, `SCHEDULE_MANAGE`, `MEDICINE_MANAGE`, `SERVICE_MANAGE`, `SERVICE_PRICE_EDIT`, `PROFILE_EDIT_OWN` |
-| RECEPTIONIST | `APPOINTMENT_CANCEL_ANY`, `QUEUE_MANAGE`, `PRESCRIPTION_PROCESS`, `TRANSACTION_VIEW`, `PROFILE_EDIT_OWN` |
+| ADMIN | `USER_MANAGE`, `DOCTOR_MANAGE`, `SCHEDULE_MANAGE`, `TIME_OFF_MANAGE`, `MEDICINE_MANAGE`, `SERVICE_MANAGE`, `SERVICE_PRICE_EDIT`, `PROFILE_EDIT_OWN` |
+| RECEPTIONIST | `APPOINTMENT_CANCEL_ANY`, `QUEUE_MANAGE`, `PRESCRIPTION_PROCESS`, `TRANSACTION_VIEW`, `REFUND_PROCESS`, `PROFILE_EDIT_OWN` |
 | DOCTOR | `RECORD_WRITE_ASSIGNED`, `PROFILE_EDIT_OWN` |
-| PATIENT | `APPOINTMENT_BOOK`, `APPOINTMENT_CANCEL_OWN`, `TRANSACTION_VIEW`, `PAYMENT_OWN`, `ASSISTANT_USE`, `PROFILE_EDIT_OWN` |
+| PATIENT | `APPOINTMENT_BOOK`, `APPOINTMENT_CANCEL_OWN`, `APPOINTMENT_RESCHEDULE_OWN`, `TRANSACTION_VIEW`, `PAYMENT_OWN`, `ASSISTANT_USE`, `PROFILE_EDIT_OWN` |
 
 This is an explicit least-privilege map. Administration permissions belong only to ADMIN; receptionists have no administration permissions. ADMIN has no clinical permissions such as queue management, prescription processing, appointment cancellation, or record writing. Patient and doctor actions that concern an individual resource are additionally limited by ownership policies.
 
@@ -22,15 +22,20 @@ This is an explicit least-privilege map. Administration permissions belong only 
 | `POST /admin/users/create`, `POST /admin/users/{id}/delete` | `USER_MANAGE` | — |
 | `POST /admin/doctors/create`, `POST /admin/doctors/{id}/toggle`, `POST /admin/doctors/{id}/delete` | `DOCTOR_MANAGE` | — |
 | `POST /admin/doctors/{id}/schedules/create`, `POST /admin/doctors/{id}/schedules/{scheduleId}/quota`, `POST /admin/doctors/{id}/schedules/{scheduleId}/delete` | `SCHEDULE_MANAGE` | — |
+| `GET /admin/doctors/{id}/time-off`, `POST /admin/doctors/{id}/time-off/create`, `POST /admin/doctors/{id}/time-off/{timeOffId}/delete` | `TIME_OFF_MANAGE` | — |
 | `POST /admin/medicines/create`, `POST /admin/medicines/{id}/delete`, `POST /admin/medicines/{id}/stock` | `MEDICINE_MANAGE` | — |
 | `POST /admin/services/new`, `POST /admin/services/{id}/edit`, `POST /admin/services/{id}/toggle` | `SERVICE_MANAGE` | — |
 | `POST /admin/services/{id}/price` | `SERVICE_PRICE_EDIT` | — |
 | `POST /receptionist/appointments/{id}/cancel` | `APPOINTMENT_CANCEL_ANY` | Receptionist may cancel any appointment. |
+| `POST /receptionist/transactions/{orderId}/refund-done` | `REFUND_PROCESS` | Appointment order; the service allows only a requested refund. |
 | `POST /receptionist/queue/{id}/call`, `POST /receptionist/queue/{id}/done` | `QUEUE_MANAGE` | — |
 | `POST /receptionist/prescriptions/{id}/invoice`, `POST /receptionist/prescriptions/{id}/handover` | `PRESCRIPTION_PROCESS` | — |
 | `GET` and `POST /doctor/appointments/{appointmentId}/record` | `RECORD_WRITE_ASSIGNED` | Appointment must belong to the signed-in doctor's doctor record. |
 | `POST /patient/appointments/book` | `APPOINTMENT_BOOK` | — |
 | `POST /patient/appointments/{id}/cancel` | `APPOINTMENT_CANCEL_OWN` | Appointment must belong to the signed-in patient. |
+| `GET /patient/appointments/{id}/reschedule` | `APPOINTMENT_RESCHEDULE_OWN` | Appointment must belong to the signed-in patient. |
+| `POST /patient/appointments/{id}/reschedule` | `APPOINTMENT_RESCHEDULE_OWN` | Appointment must belong to the signed-in patient. |
+| `POST /patient/appointments/{id}/reschedule/offers/{offerId}/accept` | `APPOINTMENT_RESCHEDULE_OWN` | Offer must belong to an appointment of the signed-in patient. |
 | `POST /patient/payments/{orderId}/checkout`, `POST /patient/payments/{orderId}/refresh` | `PAYMENT_OWN` | Payment order must belong to the signed-in patient. |
 | `POST /patient/api/chat` | `ASSISTANT_USE` | — |
 | `POST /receptionist/profile`, `POST /doctor/profile`, `POST /patient/profile` | `PROFILE_EDIT_OWN` | Profile is resolved from the authenticated user. |

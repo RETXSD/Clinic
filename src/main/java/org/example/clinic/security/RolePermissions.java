@@ -15,6 +15,7 @@ public final class RolePermissions {
             Permission.USER_MANAGE,
             Permission.DOCTOR_MANAGE,
             Permission.SCHEDULE_MANAGE,
+            Permission.TIME_OFF_MANAGE,
             Permission.MEDICINE_MANAGE,
             Permission.SERVICE_MANAGE,
             Permission.SERVICE_PRICE_EDIT);
@@ -26,6 +27,7 @@ public final class RolePermissions {
                     Permission.QUEUE_MANAGE,
                     Permission.PRESCRIPTION_PROCESS,
                     Permission.TRANSACTION_VIEW,
+                    Permission.REFUND_PROCESS,
                     Permission.PROFILE_EDIT_OWN),
             Role.DOCTOR, Set.of(
                     Permission.RECORD_WRITE_ASSIGNED,
@@ -33,6 +35,7 @@ public final class RolePermissions {
             Role.PATIENT, Set.of(
                     Permission.APPOINTMENT_BOOK,
                     Permission.APPOINTMENT_CANCEL_OWN,
+                Permission.APPOINTMENT_RESCHEDULE_OWN,
                     Permission.TRANSACTION_VIEW,
                     Permission.PAYMENT_OWN,
                     Permission.ASSISTANT_USE,

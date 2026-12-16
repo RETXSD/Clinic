@@ -15,5 +15,6 @@ public interface QueueDao extends GenericDao<Queue, Integer> {
     List<Queue> findByDoctorAndDate(Integer doctorId, LocalDate date);
     List<Queue> findByStatus(QueueStatus status);
     int nextQueueNumber(Integer doctorId, LocalDate date);
+    void deleteByAppointmentId(Integer appointmentId);
     void updateStatus(Integer id, QueueStatus status);
 }

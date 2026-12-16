@@ -2,7 +2,9 @@ package org.example.clinic.dao;
 
 import org.example.clinic.entity.Appointment;
 import org.example.clinic.entity.AppointmentStatus;
+import org.example.clinic.entity.AppointmentCancelledBy;
 import org.example.clinic.entity.AppointmentType;
+import org.example.clinic.entity.RescheduleReason;
 import org.example.clinic.entity.Specialization;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
@@ -16,8 +18,10 @@ import java.sql.Date;
 import java.sql.PreparedStatement;
 import java.sql.Statement;
 import java.sql.Time;
+import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -53,6 +57,8 @@ public class AppointmentDaoImpl implements AppointmentDao {
         } catch (java.sql.SQLException ignored) {}
         Time endTime = rs.getTime("end_time");
 
+        Timestamp cancelledAt = rs.getTimestamp("cancelled_at");
+        String cancelledBy = rs.getString("cancelled_by");
         return Appointment.builder()
                 .id(rs.getInt("id"))
                 .patientId(rs.getInt("patient_id"))
@@ -68,7 +74,15 @@ public class AppointmentDaoImpl implements AppointmentDao {
                 .endTime(endTime != null ? endTime.toLocalTime() : null)
                 .scheduleId(rs.getObject("schedule_id") != null ? rs.getInt("schedule_id") : null)
                 .seatNo(rs.getObject("seat_no") != null ? rs.getInt("seat_no") : null)
+                .rescheduleCount(rs.getInt("reschedule_count"))
+                .rescheduleReason(rs.getString("reschedule_reason") == null
+                        ? null : RescheduleReason.valueOf(rs.getString("reschedule_reason")))
+                .rescheduleRequestedAt(rs.getTimestamp("reschedule_requested_at") == null ? null
+                        : rs.getTimestamp("reschedule_requested_at").toLocalDateTime())
                 .status(AppointmentStatus.valueOf(rs.getString("status")))
+                .cancelledAt(cancelledAt == null ? null : cancelledAt.toLocalDateTime())
+                .cancelledBy(cancelledBy == null ? null : AppointmentCancelledBy.valueOf(cancelledBy))
+                .cancelReason(rs.getString("cancel_reason"))
                 .notes(rs.getString("notes"))
                 .createdAt(rs.getTimestamp("created_at").toLocalDateTime())
                 .updatedAt(rs.getTimestamp("updated_at").toLocalDateTime())
@@ -110,6 +124,9 @@ public class AppointmentDaoImpl implements AppointmentDao {
 
     @Override
     public void update(Appointment a) {
+        if (a.getStatus() == AppointmentStatus.CANCELLED) {
+            throw new IllegalArgumentException("Use the cancellation service to cancel an appointment.");
+        }
         jdbc.update("""
             UPDATE appointments SET doctor_id=?, receptionist_id=?, service_id=?, service_name_snapshot=?,
               service_price_snapshot=?, type=?, specialization=?, date=?, time=?, end_time=?, schedule_id=?, seat_no=?, status=?, notes=? WHERE id=?
@@ -119,7 +136,7 @@ public class AppointmentDaoImpl implements AppointmentDao {
                 a.getSpecialization() != null ? a.getSpecialization().name() : null,
                 Date.valueOf(a.getDate()), Time.valueOf(a.getTime()),
                 a.getEndTime() != null ? Time.valueOf(a.getEndTime()) : null,
-                a.getScheduleId(), a.getStatus() == AppointmentStatus.CANCELLED ? null : a.getSeatNo(),
+                a.getScheduleId(), a.getSeatNo(),
                 a.getStatus().name(), a.getNotes(), a.getId());
     }
 
@@ -138,6 +155,12 @@ public class AppointmentDaoImpl implements AppointmentDao {
             WHERE a.id=?
             """;
         return jdbc.query(sql, rowMapper, id).stream().findFirst();
+    }
+
+    @Override
+    public Optional<Appointment> lockById(Integer id) {
+        return jdbc.query("SELECT * FROM appointments WHERE id=? FOR UPDATE", rowMapper, id)
+                .stream().findFirst();
     }
 
     @Override
@@ -221,7 +244,8 @@ public class AppointmentDaoImpl implements AppointmentDao {
         String placeholders = String.join(",", Collections.nCopies(scheduleIds.size(), "?"));
         String sql = "SELECT schedule_id, date AS appointment_date, COUNT(*) AS appointment_count "
                 + "FROM appointments WHERE schedule_id IN (" + placeholders + ") "
-                + "AND date BETWEEN ? AND ? AND status <> 'CANCELLED' GROUP BY schedule_id, date";
+                + "AND date BETWEEN ? AND ? AND status NOT IN ('CANCELLED','PENDING_RESCHEDULE') "
+                + "GROUP BY schedule_id, date";
         List<Object> parameters = new ArrayList<>(scheduleIds);
         parameters.add(Date.valueOf(fromDate));
         parameters.add(Date.valueOf(toDate));
@@ -246,7 +270,7 @@ public class AppointmentDaoImpl implements AppointmentDao {
     @Override
     public long countNonCancelledForScheduleDate(Integer scheduleId, LocalDate date) {
         Long count = jdbc.queryForObject("SELECT COUNT(*) FROM appointments "
-                        + "WHERE schedule_id=? AND date=? AND status <> 'CANCELLED'",
+                        + "WHERE schedule_id=? AND date=? AND status NOT IN ('CANCELLED','PENDING_RESCHEDULE')",
                 Long.class, scheduleId, Date.valueOf(date));
         return count == null ? 0 : count;
     }
@@ -259,6 +283,15 @@ public class AppointmentDaoImpl implements AppointmentDao {
     }
 
     @Override
+    public boolean existsOtherNonCancelledForPatientScheduleDate(Integer patientId, Integer scheduleId,
+                                                                  LocalDate date, Integer excludeAppointmentId) {
+        Long count = jdbc.queryForObject("SELECT COUNT(*) FROM appointments "
+                        + "WHERE patient_id=? AND schedule_id=? AND date=? AND status <> 'CANCELLED' AND id<>?",
+                Long.class, patientId, scheduleId, Date.valueOf(date), excludeAppointmentId);
+        return count != null && count > 0;
+    }
+
+    @Override
     public long countAwaitingPaymentByPatient(Integer patientId) {
         Long count = jdbc.queryForObject("SELECT COUNT(*) FROM appointments WHERE patient_id=? AND status=?",
                 Long.class, patientId, AppointmentStatus.APPROVED_AWAITING_PAYMENT.name());
@@ -266,11 +299,77 @@ public class AppointmentDaoImpl implements AppointmentDao {
     }
 
     @Override
+    public java.util.Set<ScheduleDateKey> findActiveScheduleDatesByPatient(
+            Integer patientId, LocalDate fromDate, LocalDate toDate) {
+        return new java.util.HashSet<>(jdbc.query("SELECT schedule_id, date FROM appointments "
+                        + "WHERE patient_id=? AND schedule_id IS NOT NULL AND date BETWEEN ? AND ? "
+                        + "AND status <> 'CANCELLED'",
+                (rs, rowNum) -> new ScheduleDateKey(rs.getInt("schedule_id"), rs.getDate("date").toLocalDate()),
+                patientId, Date.valueOf(fromDate), Date.valueOf(toDate)));
+    }
+
+    @Override
+    public List<Integer> findAffectedByDoctorTimeOff(Integer doctorId, LocalDate fromDate, LocalDate toDate,
+                                                      LocalDate today, java.time.LocalTime now) {
+        return jdbc.query("SELECT a.id FROM appointments a JOIN doctor_schedules s ON s.id=a.schedule_id "
+                        + "WHERE s.doctor_id=? AND a.date BETWEEN ? AND ? "
+                        + "AND a.status IN (?,?) AND (a.date>? OR (a.date=? AND COALESCE(a.end_time,a.time)>?)) "
+                        + "ORDER BY a.id",
+                (rs, rowNum) -> rs.getInt("id"), doctorId, Date.valueOf(fromDate), Date.valueOf(toDate),
+                AppointmentStatus.CONFIRMED.name(), AppointmentStatus.APPROVED_AWAITING_PAYMENT.name(),
+                Date.valueOf(today), Date.valueOf(today), java.sql.Time.valueOf(now));
+    }
+
+    @Override
+    public List<OverdueAppointmentCandidate> findConfirmedThroughDateWithQueueStatus(LocalDate throughDate) {
+        String sql = "SELECT a.id,a.doctor_id,a.date,a.time,a.end_time, "
+                + "CASE WHEN q.status='DONE' THEN TRUE ELSE FALSE END AS queue_done "
+                + "FROM appointments a LEFT JOIN queue q ON q.appointment_id=a.id "
+                + "WHERE a.status=? AND a.date<=? ORDER BY a.date,a.id";
+        return jdbc.query(sql, (rs, rowNum) -> new OverdueAppointmentCandidate(
+                rs.getInt("id"), rs.getObject("doctor_id", Integer.class), rs.getDate("date").toLocalDate(),
+                rs.getTime("time") == null ? null : rs.getTime("time").toLocalTime(),
+                rs.getTime("end_time") == null ? null : rs.getTime("end_time").toLocalTime(),
+                rs.getBoolean("queue_done")), AppointmentStatus.CONFIRMED.name(), Date.valueOf(throughDate));
+    }
+
+    @Override
+    public List<Integer> findPendingRescheduleRequestedBefore(LocalDateTime cutoff) {
+        return jdbc.query("SELECT id FROM appointments WHERE status=? AND reschedule_requested_at<? ORDER BY id",
+                (rs, rowNum) -> rs.getInt("id"), AppointmentStatus.PENDING_RESCHEDULE.name(),
+                Timestamp.valueOf(cutoff));
+    }
+
+    @Override
     public void updateStatus(Integer id, AppointmentStatus status) {
         if (status == AppointmentStatus.CANCELLED) {
-            jdbc.update("UPDATE appointments SET status=?, seat_no=NULL WHERE id=?", status.name(), id);
-        } else {
-            jdbc.update("UPDATE appointments SET status=? WHERE id=?", status.name(), id);
+            throw new IllegalArgumentException("Use the cancellation service to cancel an appointment.");
         }
+        jdbc.update("UPDATE appointments SET status=? WHERE id=?", status.name(), id);
+    }
+
+    @Override
+    public void updateCancellation(Integer id, java.time.LocalDateTime cancelledAt,
+                                   AppointmentCancelledBy cancelledBy, String reason) {
+        jdbc.update("UPDATE appointments SET status=?, seat_no=NULL, cancelled_at=?, cancelled_by=?, cancel_reason=? WHERE id=?",
+                AppointmentStatus.CANCELLED.name(), Timestamp.valueOf(cancelledAt), cancelledBy.name(), reason, id);
+    }
+
+    @Override
+    public void updateReschedule(Integer id, Integer doctorId, Integer scheduleId, LocalDate date,
+                                 java.time.LocalTime startTime, java.time.LocalTime endTime, Integer seatNo,
+                                 AppointmentStatus status, boolean incrementCount) {
+        jdbc.update("UPDATE appointments SET doctor_id=?, schedule_id=?, date=?, time=?, end_time=?, seat_no=?, "
+                        + "status=?, reschedule_count=reschedule_count+?, reschedule_reason=NULL, "
+                        + "reschedule_requested_at=NULL WHERE id=?",
+                doctorId, scheduleId, Date.valueOf(date), Time.valueOf(startTime), Time.valueOf(endTime),
+                seatNo, status.name(), incrementCount ? 1 : 0, id);
+    }
+
+    @Override
+    public void markPendingReschedule(Integer id, RescheduleReason reason, java.time.LocalDateTime requestedAt) {
+        jdbc.update("UPDATE appointments SET status=?, seat_no=NULL, reschedule_reason=?, "
+                        + "reschedule_requested_at=? WHERE id=?",
+                AppointmentStatus.PENDING_RESCHEDULE.name(), reason.name(), Timestamp.valueOf(requestedAt), id);
     }
 }

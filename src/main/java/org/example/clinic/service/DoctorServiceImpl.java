@@ -3,6 +3,7 @@ package org.example.clinic.service;
 import org.example.clinic.config.ClinicTime;
 import org.example.clinic.dao.DoctorDao;
 import org.example.clinic.dao.DoctorScheduleDao;
+import org.example.clinic.dao.DoctorWeekdayKey;
 import org.example.clinic.entity.Doctor;
 import org.example.clinic.entity.DoctorSchedule;
 import org.example.clinic.entity.Specialization;
@@ -13,6 +14,8 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.time.LocalTime;
+import java.util.Map;
 
 @Service
 public class DoctorServiceImpl implements DoctorService {
@@ -137,6 +140,11 @@ public class DoctorServiceImpl implements DoctorService {
     @Override
     public List<DoctorSchedule> findSchedulesByDoctorIds(Collection<Integer> doctorIds) {
         return scheduleDao.findByDoctorIds(doctorIds);
+    }
+
+    @Override
+    public Map<DoctorWeekdayKey, LocalTime> findLatestScheduleEndsByDoctorIds(Collection<Integer> doctorIds) {
+        return scheduleDao.findLatestEndByDoctorIds(doctorIds);
     }
 
     private void requireDoctor(Integer doctorId) {

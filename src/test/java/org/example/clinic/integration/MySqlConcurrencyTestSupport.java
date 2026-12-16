@@ -8,8 +8,12 @@ import org.example.clinic.entity.PaymentOrder;
 import org.example.clinic.entity.Specialization;
 import org.example.clinic.service.AppointmentBookingService;
 import org.example.clinic.service.AppointmentService;
+import org.example.clinic.service.AppointmentChangeService;
 import org.example.clinic.service.PaymentOrderService;
 import org.example.clinic.service.QueueService;
+import org.example.clinic.service.DoctorTimeOffService;
+import org.example.clinic.service.ForcedRescheduleService;
+import org.example.clinic.service.RescheduleOfferService;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.TestInstance;
@@ -73,6 +77,14 @@ abstract class MySqlConcurrencyTestSupport {
     @Autowired
     protected AppointmentService appointmentService;
     @Autowired
+    protected AppointmentChangeService appointmentChangeService;
+    @Autowired
+    protected DoctorTimeOffService doctorTimeOffService;
+    @Autowired
+    protected ForcedRescheduleService forcedRescheduleService;
+    @Autowired
+    protected RescheduleOfferService rescheduleOfferService;
+    @Autowired
     protected QueueService queueService;
 
     @MockBean
@@ -93,6 +105,9 @@ abstract class MySqlConcurrencyTestSupport {
 
     @BeforeEach
     void clearAppointmentsAndQueuesAndStubPaymentBoundary() {
+        jdbc.update("DELETE FROM reschedule_offers");
+        jdbc.update("DELETE FROM doctor_time_off");
+        jdbc.update("DELETE FROM payment_orders");
         jdbc.update("DELETE FROM queue");
         jdbc.update("DELETE FROM appointments");
         jdbc.update("UPDATE doctor_schedules SET quota=? WHERE id=?", FIXTURE_QUOTA, scheduleId);

@@ -45,6 +45,7 @@ class AppointmentBookingServiceTest {
     @Mock private DoctorScheduleDao scheduleDao;
     @Mock private AppointmentService appointmentService;
     @Mock private DoctorService doctorService;
+    @Mock private DoctorTimeOffService doctorTimeOffService;
     @Mock private PaymentOrderService paymentOrderService;
 
     private AppointmentBookingService bookingService;
@@ -53,8 +54,9 @@ class AppointmentBookingServiceTest {
     void setUp() {
         ClinicTime clinicTime = new ClinicTime(
                 Clock.fixed(Instant.parse("2026-12-14T02:00:00Z"), ZoneId.of("UTC")), "Asia/Jakarta");
-        bookingService = new AppointmentBookingService(scheduleDao, appointmentService, doctorService,
-                paymentOrderService, clinicTime, 14, 2);
+        SlotReservationService reservationService = new SlotReservationService(
+                scheduleDao, appointmentService, doctorService, doctorTimeOffService, clinicTime, 14, 2);
+        bookingService = new AppointmentBookingService(reservationService, appointmentService, paymentOrderService);
     }
 
     @Test
@@ -100,6 +102,18 @@ class AppointmentBookingServiceTest {
         missingSpecialty.setSpecialization(null);
         assertThatThrownBy(() -> bookingService.book(missingSpecialty, SCHEDULE_ID, TOMORROW))
                 .isInstanceOf(IllegalArgumentException.class).hasMessage("The selected doctor does not match this service.");
+        verify(appointmentService, never()).bookAwaitingPayment(any());
+    }
+
+    @Test
+    void bookingOnDoctorTimeOffIsRejected() {
+        stubSchedule(schedule(DayOfWeek.TUESDAY, START, END));
+        when(doctorService.findById(DOCTOR_ID)).thenReturn(Optional.of(doctor(true, Specialization.GENERAL)));
+        when(doctorTimeOffService.isUnavailable(DOCTOR_ID, TOMORROW)).thenReturn(true);
+
+        assertThatThrownBy(() -> bookingService.book(appointment(), SCHEDULE_ID, TOMORROW))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("The doctor is not available on this date.");
         verify(appointmentService, never()).bookAwaitingPayment(any());
     }
 

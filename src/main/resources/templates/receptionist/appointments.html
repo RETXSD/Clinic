@@ -60,6 +60,39 @@
         </div>
       </div>
 
+      <div class="card" style="margin-bottom:24px;border-left:4px solid #f59e0b">
+        <div class="card-header">
+          <span class="card-title"><i class="las la-calendar-exclamation"></i> Needs rescheduling</span>
+          <span class="badge badge-pending" th:text="${needsRescheduling.size()} + ' appointment(s)'">0 appointments</span>
+        </div>
+        <div th:if="${needsRescheduling.isEmpty()}" class="empty-state" style="padding:24px">
+          <h3>No appointments need rescheduling</h3>
+        </div>
+        <div th:if="${!needsRescheduling.isEmpty()}" class="table-wrapper">
+          <table>
+            <thead><tr><th>Patient</th><th>Original appointment</th><th>Reason</th><th>Requested</th><th>Open offers</th><th>Action</th></tr></thead>
+            <tbody>
+              <tr th:each="a : ${needsRescheduling}" style="background:#fff7ed">
+                <td th:text="${a.patientName ?: 'Patient #' + a.patientId}">Patient</td>
+                <td><span th:text="${a.date}">Date</span><br/><span class="text-muted" th:text="${a.displayTime}">Time</span></td>
+                <td th:text="${a.rescheduleReason != null and a.rescheduleReason.name() == 'DOCTOR_ABSENT' ? 'Doctor unavailable' : 'Not examined'}">Doctor unavailable</td>
+                <td th:text="${a.rescheduleRequestedAt ?: '—'}">Requested time</td>
+                <td th:text="${openRescheduleOfferCounts[a.id]}">0</td>
+                <td>
+                  <form th:action="@{/receptionist/appointments/{id}/cancel(id=${a.id})}" method="post"
+                        onsubmit="return confirm('Cancel this appointment?')">
+                    <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                    <input type="text" name="reason" maxlength="200" placeholder="Reason (optional)"
+                           aria-label="Cancellation reason (optional)" class="form-control" style="max-width:180px;margin-bottom:6px"/>
+                    <button class="btn btn-danger btn-sm" type="submit"><i class="las la-times"></i> Cancel</button>
+                  </form>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
       <div class="card" style="margin-bottom:24px">
         <div class="card-header">
           <span class="card-title"><i class="las la-calendar-day"></i> Appointments on <span th:text="${queryDate}">date</span></span>
@@ -72,7 +105,8 @@
           <table>
             <thead><tr><th>Patient</th><th>Service</th><th>Time</th><th>Doctor</th><th>Status</th></tr></thead>
             <tbody>
-              <tr th:each="a : ${appointmentsOnDate}">
+              <tr th:each="a : ${appointmentsOnDate}"
+                  th:style="${a.status.name() == 'PENDING_RESCHEDULE'} ? 'background:#fff7ed' : ''">
                 <td th:text="${a.patientName ?: 'Patient #' + a.patientId}">Patient</td>
                 <td th:text="${a.serviceNameSnapshot ?: a.type}">Service</td>
                 <td th:text="${a.displayTime}">Time</td>
@@ -80,7 +114,13 @@
                   <span th:if="${a.doctorId == null}" th:text="${a.type.name() == 'MCU' ? 'Not required' : 'Not assigned'}">Not assigned</span>
                   <a th:if="${a.doctorId != null}" th:href="@{/receptionist/appointments/doctor/{id}(id=${a.doctorId},date=${a.date})}" th:text="${a.doctorName}">Doctor</a>
                 </td>
-                <td><span class="badge badge-waiting" th:text="${a.displayStatus}">Status</span></td>
+                <td>
+                  <span class="badge badge-waiting" th:text="${a.displayStatus}">Status</span>
+                  <div th:if="${a.status.name() == 'PENDING_RESCHEDULE'}" style="margin-top:4px">
+                    <span class="badge badge-pending">Needs rescheduling</span>
+                    <span class="text-muted" th:text="${hasRescheduleOffers[a.id] ? 'Offers available' : 'No open offers'}">Offers available</span>
+                  </div>
+                </td>
               </tr>
             </tbody>
           </table>
@@ -145,10 +185,11 @@
                 <td>
                   <span th:if="${a.type.name() == 'MCU'}" class="text-muted">Doctor assignment not required</span>
                   <span th:if="${a.type.name() == 'SPECIALIST' and a.status.name() != 'PENDING'}" class="text-muted">Doctor assigned automatically</span>
-                  <form th:if="${a.status.name() == 'PENDING'}"
+                  <form th:if="${a.status.name() == 'PENDING' or a.status.name() == 'APPROVED_AWAITING_PAYMENT' or a.status.name() == 'CONFIRMED' or a.status.name() == 'PENDING_RESCHEDULE'}"
                         th:action="@{/receptionist/appointments/{id}/cancel(id=${a.id})}" method="post"
                         onsubmit="return confirm('Cancel this appointment?')">
                     <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                    <input type="text" name="reason" maxlength="200" placeholder="Reason (optional)" aria-label="Cancellation reason (optional)" class="form-control" style="max-width:180px;margin-bottom:6px"/>
                     <button class="btn btn-danger btn-sm"><i class="las la-times"></i> Cancel</button>
                   </form>
                 </td>

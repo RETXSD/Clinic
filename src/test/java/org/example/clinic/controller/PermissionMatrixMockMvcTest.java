@@ -15,6 +15,7 @@ import org.example.clinic.security.AccessDeniedAuditLogger;
 import org.example.clinic.security.AccessPolicy;
 import org.example.clinic.security.ClinicPrincipal;
 import org.example.clinic.service.AppointmentBookingService;
+import org.example.clinic.service.AppointmentChangeService;
 import org.example.clinic.service.AppointmentService;
 import org.example.clinic.service.BookableSlotService;
 import org.example.clinic.service.ChatRateLimitService;
@@ -96,6 +97,10 @@ class PermissionMatrixMockMvcTest {
                     fields("dayOfWeek", "MONDAY", "startTime", "09:00", "endTime", "10:00", "quota", "10")),
             endpoint("admin schedule quota", "/admin/doctors/1/schedules/1/quota", "SCHEDULE_MANAGE", Role.ADMIN, fields("quota", "10")),
             endpoint("admin schedule delete", "/admin/doctors/1/schedules/1/delete", "SCHEDULE_MANAGE", Role.ADMIN, Map.of()),
+            endpoint("admin time off page", "/admin/doctors/1/time-off", "TIME_OFF_MANAGE", Role.ADMIN, Map.of(), "GET"),
+            endpoint("admin time off create", "/admin/doctors/1/time-off/create", "TIME_OFF_MANAGE", Role.ADMIN,
+                    fields("date_from", "2035-04-05", "date_to", "2035-04-05", "reason", "Training")),
+            endpoint("admin time off delete", "/admin/doctors/1/time-off/1/delete", "TIME_OFF_MANAGE", Role.ADMIN, Map.of()),
             endpoint("admin medicine create", "/admin/medicines/create", "MEDICINE_MANAGE", Role.ADMIN,
                     fields("name", "Test medicine", "unit", "tablet", "price", "1000", "stock", "10")),
             endpoint("admin medicine delete", "/admin/medicines/1/delete", "MEDICINE_MANAGE", Role.ADMIN, Map.of()),
@@ -107,6 +112,7 @@ class PermissionMatrixMockMvcTest {
             endpoint("admin service price", "/admin/services/1/price", "SERVICE_PRICE_EDIT", Role.ADMIN, fields("price", "2000")),
             endpoint("admin service toggle", "/admin/services/1/toggle", "SERVICE_MANAGE", Role.ADMIN, fields("active", "true")),
             endpoint("reception appointment cancel", "/receptionist/appointments/1/cancel", "APPOINTMENT_CANCEL_ANY + access.canCancelAppointment", Role.RECEPTIONIST, Map.of()),
+            endpoint("reception refund done", "/receptionist/transactions/1/refund-done", "REFUND_PROCESS + access.canProcessRefund", Role.RECEPTIONIST, Map.of()),
             endpoint("reception queue call", "/receptionist/queue/1/call", "QUEUE_MANAGE", Role.RECEPTIONIST, Map.of()),
             endpoint("reception queue done", "/receptionist/queue/1/done", "QUEUE_MANAGE", Role.RECEPTIONIST, Map.of()),
             endpoint("reception prescription invoice", "/receptionist/prescriptions/1/invoice", "PRESCRIPTION_PROCESS", Role.RECEPTIONIST, Map.of()),
@@ -119,6 +125,11 @@ class PermissionMatrixMockMvcTest {
             endpoint("patient booking", "/patient/appointments/book", "APPOINTMENT_BOOK", Role.PATIENT,
                     fields("offeringId", "1", "slot", "22|2035-04-05")),
             endpoint("patient appointment cancel", "/patient/appointments/1/cancel", "APPOINTMENT_CANCEL_OWN + access.canCancelAppointment", Role.PATIENT, Map.of()),
+            endpoint("patient appointment reschedule page", "/patient/appointments/1/reschedule", "APPOINTMENT_RESCHEDULE_OWN + access.canRescheduleAppointment", Role.PATIENT, Map.of(), "GET"),
+            endpoint("patient appointment reschedule", "/patient/appointments/1/reschedule", "APPOINTMENT_RESCHEDULE_OWN + access.canRescheduleAppointment", Role.PATIENT,
+                    fields("slot", "22|2035-04-05")),
+            endpoint("patient reschedule offer accept", "/patient/appointments/1/reschedule/offers/2/accept",
+                    "APPOINTMENT_RESCHEDULE_OWN + access.canAcceptOffer", Role.PATIENT, Map.of()),
             endpoint("patient payment checkout", "/patient/payments/1/checkout", "PAYMENT_OWN + access.canPayOrder", Role.PATIENT, Map.of()),
             endpoint("patient payment refresh", "/patient/payments/1/refresh", "PAYMENT_OWN + access.canPayOrder", Role.PATIENT, Map.of()),
             endpoint("patient assistant", "/patient/api/chat", "ASSISTANT_USE", Role.PATIENT, Map.of(), "JSON"),
@@ -137,6 +148,7 @@ class PermissionMatrixMockMvcTest {
     @MockBean private NotificationService notificationService;
     @MockBean private ClinicOfferingService clinicOfferingService;
     @MockBean private AppointmentBookingService appointmentBookingService;
+    @MockBean private AppointmentChangeService appointmentChangeService;
     @MockBean private BookableSlotService bookableSlotService;
     @MockBean private MedicalRecordService medicalRecordService;
     @MockBean private PaymentOrderService paymentOrderService;
@@ -145,6 +157,9 @@ class PermissionMatrixMockMvcTest {
     @MockBean private DeepSeekChatService deepSeekChatService;
     @MockBean private ChatRateLimitService chatRateLimitService;
     @MockBean private ClinicTime clinicTime;
+    @MockBean private org.example.clinic.service.RescheduleOfferService rescheduleOfferService;
+    @MockBean private org.example.clinic.service.ForcedRescheduleService forcedRescheduleService;
+    @MockBean private org.example.clinic.service.DoctorTimeOffService doctorTimeOffService;
 
     @BeforeEach
     void allowMappedActionsToComplete() {
@@ -157,6 +172,16 @@ class PermissionMatrixMockMvcTest {
         lenient().when(appointmentService.findById(APPOINTMENT_ID)).thenReturn(Optional.of(Appointment.builder()
                 .id(APPOINTMENT_ID).patientId(PATIENT_ID).doctorId(DOCTOR_ID)
                 .status(AppointmentStatus.PENDING).build()));
+        lenient().when(doctorService.findById(DOCTOR_ID)).thenReturn(Optional.of(
+                Doctor.builder().id(DOCTOR_ID).name("Test Doctor").active(true).specialization(Specialization.GENERAL).build()));
+        lenient().when(doctorService.findById(1)).thenReturn(Optional.of(
+                Doctor.builder().id(1).name("Test Doctor").active(true).specialization(Specialization.GENERAL).build()));
+        lenient().when(doctorTimeOffService.findByDoctorId(1)).thenReturn(List.of());
+        lenient().when(doctorTimeOffService.findByDoctorId(DOCTOR_ID)).thenReturn(List.of());
+        lenient().when(doctorTimeOffService.create(anyInt(), any(), any(), anyString())).thenReturn(List.of());
+        lenient().when(rescheduleOfferService.belongsToPatient(anyInt(), anyInt())).thenReturn(true);
+        lenient().when(rescheduleOfferService.accept(anyInt(), anyInt(), any()))
+                .thenReturn(org.example.clinic.service.OfferAcceptanceResult.ACCEPTED);
         lenient().when(doctorService.findByUserId(Role.DOCTOR.ordinal() + 1))
                 .thenReturn(Optional.of(Doctor.builder().id(DOCTOR_ID).active(true).build()));
         lenient().when(clinicOfferingService.findById(1)).thenReturn(Optional.of(offering()));

@@ -22,6 +22,8 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.time.LocalDate;
 import java.util.Comparator;
+import java.util.Map;
+import java.util.stream.Collectors;
 import java.util.List;
 
 /**
@@ -36,31 +38,37 @@ public class ReceptionistController {
     private final UserService userService;
     private final ClinicTime clinicTime;
     private final AppointmentService appointmentService;
+    private final AppointmentChangeService appointmentChangeService;
     private final QueueService queueService;
     private final MedicalRecordService medicalRecordService;
     private final TransactionService transactionService;
     private final DoctorService doctorService;
     private final NotificationService notificationService;
     private final PaymentOrderService paymentOrderService;
+    private final RescheduleOfferService rescheduleOfferService;
 
     public ReceptionistController(UserService userService,
                                   ClinicTime clinicTime,
                                   AppointmentService appointmentService,
+                                  AppointmentChangeService appointmentChangeService,
                                   QueueService queueService,
                                   MedicalRecordService medicalRecordService,
                                   TransactionService transactionService,
                                   DoctorService doctorService,
                                   NotificationService notificationService,
-                                  PaymentOrderService paymentOrderService) {
+                                  PaymentOrderService paymentOrderService,
+                                  RescheduleOfferService rescheduleOfferService) {
         this.userService = userService;
         this.clinicTime = clinicTime;
         this.appointmentService = appointmentService;
+        this.appointmentChangeService = appointmentChangeService;
         this.queueService = queueService;
         this.medicalRecordService = medicalRecordService;
         this.transactionService = transactionService;
         this.doctorService = doctorService;
         this.notificationService = notificationService;
         this.paymentOrderService = paymentOrderService;
+        this.rescheduleOfferService = rescheduleOfferService;
     }
 
     private User currentUser(UserDetails ud) {
@@ -110,11 +118,22 @@ public class ReceptionistController {
         LocalDate queryDate = date != null ? LocalDate.parse(date) : clinicTime.today();
         List<Doctor> doctors = doctorService.findAllActive();
         List<Appointment> appointments = appointmentService.findAll();
+        List<Appointment> needsRescheduling = appointments.stream()
+                .filter(a -> a.getStatus() == AppointmentStatus.PENDING_RESCHEDULE)
+                .sorted(Comparator.comparing(Appointment::getRescheduleRequestedAt,
+                        Comparator.nullsLast(Comparator.naturalOrder())))
+                .toList();
+        Map<Integer, Integer> openRescheduleOfferCounts = rescheduleOfferService
+                .groupOpenByAppointmentIds(needsRescheduling.stream().map(Appointment::getId).toList())
+                .entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey, entry -> entry.getValue().size()));
+        needsRescheduling.forEach(a -> openRescheduleOfferCounts.putIfAbsent(a.getId(), 0));
         List<Appointment> appointmentsOnDate = appointments.stream()
                 .filter(appointment -> queryDate.equals(appointment.getDate()))
                 .sorted(Comparator.comparing(Appointment::getTime,
                         Comparator.nullsLast(Comparator.naturalOrder())))
                 .toList();
+        var hasRescheduleOffers = rescheduleOfferService.hasOpenOffers(
+                appointmentsOnDate.stream().map(Appointment::getId).toList());
 
         List<DoctorAppointmentSummary> doctorSummaries = doctors.stream()
                 .map(doctor -> new DoctorAppointmentSummary(
@@ -135,6 +154,9 @@ public class ReceptionistController {
         model.addAttribute("user", user);
         model.addAttribute("queryDate", queryDate);
         model.addAttribute("appointmentsOnDate", appointmentsOnDate);
+        model.addAttribute("needsRescheduling", needsRescheduling);
+        model.addAttribute("openRescheduleOfferCounts", openRescheduleOfferCounts);
+        model.addAttribute("hasRescheduleOffers", hasRescheduleOffers);
         model.addAttribute("doctorSummaries", doctorSummaries);
         model.addAttribute("unassignedRequests", unassignedRequests);
         model.addAttribute("latestBookings", latestBookings());
@@ -153,11 +175,14 @@ public class ReceptionistController {
                 .filter(Doctor::isActive)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         List<Appointment> appointments = appointmentService.findByDateAndDoctorId(queryDate, doctorId);
+        var hasRescheduleOffers = rescheduleOfferService.hasOpenOffers(
+                appointments.stream().map(Appointment::getId).toList());
 
         model.addAttribute("user", user);
         model.addAttribute("doctor", doctor);
         model.addAttribute("queryDate", queryDate);
         model.addAttribute("appointments", appointments);
+        model.addAttribute("hasRescheduleOffers", hasRescheduleOffers);
         model.addAttribute("unreadCount", notificationService.countUnread(user.getId()));
         return "receptionist/appointment-detail";
     }
@@ -166,15 +191,20 @@ public class ReceptionistController {
 
     @PostMapping("/appointments/{id}/cancel")
     @PreAuthorize("hasAuthority('PERM_APPOINTMENT_CANCEL_ANY') and @access.canCancelAppointment(#id, authentication)")
-    public String cancel(@PathVariable Integer id, RedirectAttributes redirect) {
-        Appointment appointment = appointmentService.findById(id)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
-        if (appointment.getStatus() != AppointmentStatus.PENDING) {
-            redirect.addFlashAttribute("errorMsg", "Only legacy pending requests can be cancelled from this page.");
-            return "redirect:/receptionist/appointments";
+    public String cancel(@PathVariable Integer id,
+                         @RequestParam(required = false) String reason,
+                         @AuthenticationPrincipal UserDetails ud,
+                         RedirectAttributes redirect) {
+        User user = currentUser(ud);
+        try {
+            appointmentChangeService.cancel(id, new Actor(Actor.Role.RECEPTIONIST, user.getId()), reason);
+            redirect.addFlashAttribute("successMsg", "Appointment cancelled.");
+        } catch (SecurityException | ResponseStatusException e) {
+            throw e;
+        } catch (Exception e) {
+            redirect.addFlashAttribute("errorMsg",
+                    FlashMessages.userMessage(e, log, FlashMessages.GENERIC_FALLBACK));
         }
-        appointmentService.cancel(id);
-        redirect.addFlashAttribute("successMsg", "Appointment cancelled.");
         return "redirect:/receptionist/appointments";
     }
 
@@ -284,11 +314,32 @@ public class ReceptionistController {
     @GetMapping("/transactions")
     public String transactions(@AuthenticationPrincipal UserDetails ud, Model model) {
         User user = currentUser(ud);
+        List<PaymentOrder> orders = paymentOrderService.findAllOrders();
         model.addAttribute("user", user);
-        model.addAttribute("paymentOrders", paymentOrderService.findAllOrders());
+        model.addAttribute("paymentOrders", orders);
+        model.addAttribute("refundOrders", orders.stream()
+                .filter(order -> order.getRefundStatus() == RefundStatus.REQUESTED).toList());
         model.addAttribute("transactions", transactionService.findAll());
         model.addAttribute("unreadCount", notificationService.countUnread(user.getId()));
         return "receptionist/transactions";
+    }
+
+    @PostMapping("/transactions/{orderId}/refund-done")
+    @PreAuthorize("hasAuthority('PERM_REFUND_PROCESS') and @access.canProcessRefund(#orderId, authentication)")
+    public String refundDone(@PathVariable Integer orderId,
+                             @AuthenticationPrincipal UserDetails ud,
+                             RedirectAttributes redirect) {
+        User user = currentUser(ud);
+        try {
+            appointmentChangeService.markRefunded(orderId, user.getId());
+            redirect.addFlashAttribute("successMsg", "Refund marked as completed.");
+        } catch (SecurityException | ResponseStatusException e) {
+            throw e;
+        } catch (Exception e) {
+            redirect.addFlashAttribute("errorMsg",
+                    FlashMessages.userMessage(e, log, FlashMessages.GENERIC_FALLBACK));
+        }
+        return "redirect:/receptionist/transactions";
     }
 
     // ── Profile ───────────────────────────────────────────────────────────────

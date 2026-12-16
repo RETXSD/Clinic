@@ -6,6 +6,8 @@ import org.example.clinic.security.ClinicPrincipal;
 import org.example.clinic.entity.DayOfWeek;
 import org.example.clinic.entity.Doctor;
 import org.example.clinic.entity.DoctorSchedule;
+import org.example.clinic.entity.DoctorTimeOff;
+import org.example.clinic.entity.RescheduleReason;
 import org.example.clinic.entity.Role;
 import org.example.clinic.entity.Specialization;
 import org.example.clinic.entity.User;
@@ -13,6 +15,8 @@ import org.example.clinic.service.AppointmentService;
 import org.example.clinic.service.ClinicUserDetailsService;
 import org.example.clinic.service.DoctorAccountService;
 import org.example.clinic.service.DoctorService;
+import org.example.clinic.service.DoctorTimeOffService;
+import org.example.clinic.service.ForcedRescheduleService;
 import org.example.clinic.service.LoginAttemptService;
 import org.example.clinic.service.MedicineService;
 import org.example.clinic.service.NotificationService;
@@ -83,6 +87,8 @@ class AdminDoctorScheduleControllerTest {
     private AppointmentService appointmentService;
     @MockBean
     private NotificationService notificationService;
+    @MockBean private DoctorTimeOffService doctorTimeOffService;
+    @MockBean private ForcedRescheduleService forcedRescheduleService;
 
     @BeforeEach
     void setUp() {
@@ -90,6 +96,7 @@ class AdminDoctorScheduleControllerTest {
                 .id(1).name("Admin User").email(ADMIN_EMAIL).role(Role.ADMIN).build()));
         when(doctorService.findById(DOCTOR_ID)).thenReturn(Optional.of(doctor(DOCTOR_ID)));
         when(doctorService.findSchedulesByDoctorId(DOCTOR_ID)).thenReturn(List.of());
+        when(doctorTimeOffService.findByDoctorId(DOCTOR_ID)).thenReturn(List.of());
         when(notificationService.countUnread(1)).thenReturn(0);
     }
 
@@ -118,6 +125,59 @@ class AdminDoctorScheduleControllerTest {
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("No schedule")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString(
                         "/admin/doctors/" + DOCTOR_ID + "/schedules")));
+    }
+
+    @Test
+    void timeOffPageListsPeriodsAndCreateStartsEachForcedRescheduleAfterSavingRange() throws Exception {
+        DoctorTimeOff period = DoctorTimeOff.builder().id(8).doctorId(DOCTOR_ID)
+                .dateFrom(java.time.LocalDate.of(2026, 12, 20)).dateTo(java.time.LocalDate.of(2026, 12, 21))
+                .reason("Leave").build();
+        when(doctorTimeOffService.findByDoctorId(DOCTOR_ID)).thenReturn(List.of(period));
+        mockMvc.perform(get("/admin/doctors/5/time-off").with(admin()))
+                .andExpect(status().isOk())
+                .andExpect(view().name("admin/doctor-time-off"))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("2026-12-20")));
+
+        when(doctorTimeOffService.create(org.mockito.ArgumentMatchers.eq(DOCTOR_ID), any(), any(),
+                org.mockito.ArgumentMatchers.eq("Leave")))
+                .thenReturn(List.of(101, 102));
+        mockMvc.perform(post("/admin/doctors/5/time-off/create").with(admin()).with(csrf())
+                        .param("date_from", "2026-12-20").param("date_to", "2026-12-21").param("reason", "Leave"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/admin/doctors/5/time-off"))
+                .andExpect(flash().attribute("successMsg", "2 appointments need rescheduling; the patients were notified"));
+        verify(forcedRescheduleService).start(101, RescheduleReason.DOCTOR_ABSENT);
+        verify(forcedRescheduleService).start(102, RescheduleReason.DOCTOR_ABSENT);
+    }
+
+    @Test
+    void timeOffBadDateIsFlashedAndPostRequiresCsrf() throws Exception {
+        mockMvc.perform(post("/admin/doctors/5/time-off/create").with(admin()).with(csrf())
+                        .param("date_from", "tomorrow").param("date_to", "2026-12-21"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(flash().attribute("errorMsg", "Start date must use YYYY-MM-DD format."));
+
+        mockMvc.perform(post("/admin/doctors/5/time-off/create").with(admin())
+                        .param("date_from", "2026-12-20").param("date_to", "2026-12-21"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void oneFailedForcedRescheduleDoesNotStopOtherAppointmentsOrUndoTimeOff() throws Exception {
+        when(doctorTimeOffService.create(org.mockito.ArgumentMatchers.eq(DOCTOR_ID), any(), any(), any()))
+                .thenReturn(List.of(101, 102, 103, 104, 105));
+        doThrow(new IllegalStateException("stale status"))
+                .when(forcedRescheduleService).start(103, RescheduleReason.DOCTOR_ABSENT);
+
+        mockMvc.perform(post("/admin/doctors/5/time-off/create").with(admin()).with(csrf())
+                        .param("date_from", "2026-12-20").param("date_to", "2026-12-20"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(flash().attribute("successMsg", "4 appointments need rescheduling; the patients were notified"));
+
+        verify(forcedRescheduleService).start(101, RescheduleReason.DOCTOR_ABSENT);
+        verify(forcedRescheduleService).start(102, RescheduleReason.DOCTOR_ABSENT);
+        verify(forcedRescheduleService).start(104, RescheduleReason.DOCTOR_ABSENT);
+        verify(forcedRescheduleService).start(105, RescheduleReason.DOCTOR_ABSENT);
     }
 
     @Test

@@ -24,6 +24,7 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.List;
+import java.util.Map;
 
 /**
  * PatientController — handles all patient-facing pages.
@@ -37,6 +38,7 @@ public class PatientController {
     private final UserService userService;
     private final ClinicTime clinicTime;
     private final AppointmentService appointmentService;
+    private final AppointmentChangeService appointmentChangeService;
     private final DoctorService doctorService;
     private final MedicalRecordService medicalRecordService;
     private final NotificationService notificationService;
@@ -46,10 +48,13 @@ public class PatientController {
     private final PaymentOrderService paymentOrderService;
     private final AppointmentBookingService appointmentBookingService;
     private final BookableSlotService bookableSlotService;
+    private final RescheduleOfferService rescheduleOfferService;
+    private final ForcedRescheduleService forcedRescheduleService;
 
     public PatientController(UserService userService,
                              ClinicTime clinicTime,
                              AppointmentService appointmentService,
+                             AppointmentChangeService appointmentChangeService,
                              DoctorService doctorService,
                              MedicalRecordService medicalRecordService,
                              NotificationService notificationService,
@@ -58,10 +63,13 @@ public class PatientController {
                              ClinicOfferingService clinicOfferingService,
                              PaymentOrderService paymentOrderService,
                              AppointmentBookingService appointmentBookingService,
-                             BookableSlotService bookableSlotService) {
+                             BookableSlotService bookableSlotService,
+                             RescheduleOfferService rescheduleOfferService,
+                             ForcedRescheduleService forcedRescheduleService) {
         this.userService = userService;
         this.clinicTime = clinicTime;
         this.appointmentService = appointmentService;
+        this.appointmentChangeService = appointmentChangeService;
         this.doctorService = doctorService;
         this.medicalRecordService = medicalRecordService;
         this.notificationService = notificationService;
@@ -71,6 +79,8 @@ public class PatientController {
         this.paymentOrderService = paymentOrderService;
         this.appointmentBookingService = appointmentBookingService;
         this.bookableSlotService = bookableSlotService;
+        this.rescheduleOfferService = rescheduleOfferService;
+        this.forcedRescheduleService = forcedRescheduleService;
     }
 
     // ── Helper: resolve current user ──────────────────────────────────────────
@@ -109,9 +119,44 @@ public class PatientController {
     public String appointments(@AuthenticationPrincipal UserDetails ud, Model model) {
         User user = currentUser(ud);
         List<Appointment> appointments = appointmentService.findByPatientId(user.getId());
-        appointments.forEach(a -> a.setPaymentOrder(paymentOrderService.findAppointmentOrder(a.getId()).orElse(null)));
+        Map<Integer, List<RescheduleOfferView>> offersByAppointment = rescheduleOfferService.groupOpenByAppointmentIds(
+                appointments.stream().map(Appointment::getId).toList());
+        int cutoffHours = appointmentChangeService.cancellationCutoffHours();
+        var now = clinicTime.nowDateTime();
+        List<PatientAppointmentView> appointmentViews = appointments.stream().map(appointment -> {
+            appointment.setPaymentOrder(paymentOrderService.findAppointmentOrder(appointment.getId()).orElse(null));
+            boolean cancellationClosed = appointment.getStatus() == AppointmentStatus.CONFIRMED
+                    && appointment.getDate().atTime(appointment.getTime()).isBefore(now.plusHours(cutoffHours));
+            boolean canCancel = switch (appointment.getStatus()) {
+                case PENDING, APPROVED_AWAITING_PAYMENT, PENDING_RESCHEDULE -> true;
+                case CONFIRMED -> !cancellationClosed;
+                default -> false;
+            };
+            boolean refundExpected = appointment.getPaymentOrder() != null
+                    && appointment.getPaymentOrder().getStatus() == CommerceOrderStatus.PAID;
+            int maxRescheduleChanges = appointmentChangeService.maxPatientRescheduleChanges();
+            int remainingRescheduleChanges = Math.max(0, maxRescheduleChanges - appointment.getRescheduleCount());
+            boolean rescheduleCutoffClosed = appointment.getStatus() == AppointmentStatus.CONFIRMED
+                    && appointment.getDate().atTime(appointment.getTime())
+                    .isBefore(now.plusHours(appointmentChangeService.rescheduleCutoffHours()));
+            boolean canReschedule = appointment.getStatus() == AppointmentStatus.CONFIRMED
+                    && remainingRescheduleChanges > 0 && !rescheduleCutoffClosed;
+            String rescheduleReason = appointment.getStatus() == AppointmentStatus.CONFIRMED && !canReschedule
+                    ? remainingRescheduleChanges == 0 ? "No changes left"
+                    : "Reschedule closed: starts within " + appointmentChangeService.rescheduleCutoffHours() + " hours"
+                    : null;
+            String forcedReason = switch (appointment.getRescheduleReason() == null
+                    ? "" : appointment.getRescheduleReason().name()) {
+                case "DOCTOR_ABSENT" -> "Your doctor is unavailable on that day.";
+                case "NOT_EXAMINED" -> "You could not be seen.";
+                default -> null;
+            };
+            return new PatientAppointmentView(appointment, canCancel, cancellationClosed,
+                    refundExpected, cutoffHours, canReschedule, rescheduleReason, remainingRescheduleChanges,
+                    forcedReason, offersByAppointment.getOrDefault(appointment.getId(), List.of()));
+        }).toList();
         model.addAttribute("user", user);
-        model.addAttribute("appointments", appointments);
+        model.addAttribute("appointments", appointmentViews);
         model.addAttribute("unreadCount", notificationService.countUnread(user.getId()));
         return "patient/appointments";
     }
@@ -214,17 +259,135 @@ public class PatientController {
     // ── Cancel appointment ────────────────────────────────────────────────────
     @PostMapping("/appointments/{id}/cancel")
     @PreAuthorize("hasAuthority('PERM_APPOINTMENT_CANCEL_OWN') and @access.canCancelAppointment(#id, authentication)")
-    public String cancelAppointment(@AuthenticationPrincipal UserDetails ud, @PathVariable Integer id, RedirectAttributes redirect) {
+    public String cancelAppointment(@AuthenticationPrincipal UserDetails ud,
+                                    @PathVariable Integer id,
+                                    @RequestParam(required = false) String reason,
+                                    RedirectAttributes redirect) {
+        User user = currentUser(ud);
+        try {
+            appointmentChangeService.cancel(id, new Actor(Actor.Role.PATIENT, user.getId()), reason);
+            redirect.addFlashAttribute("successMsg", "Appointment cancelled.");
+        } catch (SecurityException | ResponseStatusException e) {
+            throw e;
+        } catch (Exception e) {
+            redirect.addFlashAttribute("errorMsg",
+                    FlashMessages.userMessage(e, log, FlashMessages.GENERIC_FALLBACK));
+        }
+        return "redirect:/patient/appointments";
+    }
+
+    public record PatientAppointmentView(Appointment appointment, boolean canCancel,
+                                         boolean cancellationClosed, boolean refundExpected,
+                                         int cutoffHours, boolean canReschedule,
+                                         String rescheduleReason, int remainingRescheduleChanges,
+                                         String forcedReason, List<RescheduleOfferView> offers) {}
+
+    @GetMapping("/appointments/{id}/reschedule")
+    @PreAuthorize("hasAuthority('PERM_APPOINTMENT_RESCHEDULE_OWN') and @access.canRescheduleAppointment(#id, authentication)")
+    public String rescheduleForm(@PathVariable Integer id,
+                                 @AuthenticationPrincipal UserDetails ud,
+                                 Model model,
+                                 RedirectAttributes redirect) {
         User user = currentUser(ud);
         Appointment appointment = appointmentService.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
-        if (appointment.getStatus() != AppointmentStatus.PENDING) {
-            redirect.addFlashAttribute("errorMsg", "Only legacy pending appointments can be cancelled online. Contact the clinic for help with appointments awaiting payment or already paid.");
+        if (appointment.getStatus() != AppointmentStatus.CONFIRMED
+                && appointment.getStatus() != AppointmentStatus.PENDING_RESCHEDULE) {
+            redirect.addFlashAttribute("errorMsg", "Only confirmed appointments can be rescheduled.");
             return "redirect:/patient/appointments";
         }
-        appointmentService.cancel(id);
-        redirect.addFlashAttribute("successMsg", "Appointment cancelled.");
+        List<BookableSlot> slots = bookableSlotService.findBookable(appointment.getSpecialization()).stream()
+                .filter(slot -> !slot.scheduleId().equals(appointment.getScheduleId())
+                        || !slot.date().equals(appointment.getDate()))
+                .toList();
+        model.addAttribute("user", user);
+        model.addAttribute("appointment", appointment);
+        model.addAttribute("slots", slots);
+        model.addAttribute("remainingChanges", Math.max(0, appointmentChangeService.maxPatientRescheduleChanges()
+                - appointment.getRescheduleCount()));
+        model.addAttribute("horizonDays", bookableSlotService.horizonDays());
+        model.addAttribute("unreadCount", notificationService.countUnread(user.getId()));
+        return "patient/reschedule-appointment";
+    }
+
+    @PostMapping("/appointments/{id}/reschedule")
+    @PreAuthorize("hasAuthority('PERM_APPOINTMENT_RESCHEDULE_OWN') and @access.canRescheduleAppointment(#id, authentication)")
+    public String rescheduleAppointment(@PathVariable Integer id,
+                                        @RequestParam(required = false) String slot,
+                                        @AuthenticationPrincipal UserDetails ud,
+                                        RedirectAttributes redirect) {
+        User user = currentUser(ud);
+        Appointment appointment = appointmentService.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        try {
+            SlotSelection selection = parseSlot(slot);
+            AppointmentChangeService.Kind kind = appointment.getStatus() == AppointmentStatus.PENDING_RESCHEDULE
+                    ? AppointmentChangeService.Kind.FORCED : AppointmentChangeService.Kind.VOLUNTARY;
+            appointmentChangeService.move(id, selection.scheduleId(), selection.date(),
+                    new Actor(Actor.Role.PATIENT, user.getId()), kind);
+            redirect.addFlashAttribute("successMsg", "Appointment rescheduled.");
+        } catch (SecurityException | ResponseStatusException e) {
+            throw e;
+        } catch (Exception e) {
+            redirect.addFlashAttribute("errorMsg",
+                    FlashMessages.userMessage(e, log, FlashMessages.GENERIC_FALLBACK));
+        }
         return "redirect:/patient/appointments";
+    }
+
+    @PostMapping("/appointments/{id}/reschedule/offers/{offerId}/accept")
+    @PreAuthorize("hasAuthority('PERM_APPOINTMENT_RESCHEDULE_OWN') and @access.canAcceptOffer(#offerId, authentication)")
+    public String acceptRescheduleOffer(@PathVariable Integer id, @PathVariable Integer offerId,
+                                        @AuthenticationPrincipal UserDetails ud,
+                                        RedirectAttributes redirect) {
+        User user = currentUser(ud);
+        appointmentService.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        try {
+            OfferAcceptanceResult result = rescheduleOfferService.accept(id, offerId,
+                    new Actor(Actor.Role.PATIENT, user.getId()));
+            switch (result) {
+                case ACCEPTED -> redirect.addFlashAttribute("successMsg", "Appointment rescheduled.");
+                case EXPIRED -> {
+                    redirect.addFlashAttribute("errorMsg", "This offer has expired. Choose another time.");
+                    return "redirect:/patient/appointments/" + id + "/reschedule";
+                }
+                case UNAVAILABLE -> {
+                    redirect.addFlashAttribute("errorMsg", "This offer is no longer available. Choose another time.");
+                    return "redirect:/patient/appointments/" + id + "/reschedule";
+                }
+                case DIFFERENT_APPOINTMENT -> {
+                    redirect.addFlashAttribute("errorMsg", "This offer does not belong to this appointment.");
+                    return "redirect:/patient/appointments/" + id + "/reschedule";
+                }
+            }
+        } catch (SecurityException | ResponseStatusException exception) {
+            throw exception;
+        } catch (IllegalStateException exception) {
+            if (isStaleOffer(exception)) {
+                try {
+                    forcedRescheduleService.refreshOffers(id, offerId);
+                } catch (Exception refreshException) {
+                    log.error("Could not refresh forced-reschedule offers for appointment {}", id, refreshException);
+                }
+                redirect.addFlashAttribute("errorMsg", "That time is no longer available. Here are new options.");
+                return "redirect:/patient/appointments/" + id + "/reschedule";
+            }
+            redirect.addFlashAttribute("errorMsg",
+                    FlashMessages.userMessage(exception, log, FlashMessages.GENERIC_FALLBACK));
+            return "redirect:/patient/appointments/" + id + "/reschedule";
+        } catch (Exception exception) {
+            redirect.addFlashAttribute("errorMsg",
+                    FlashMessages.userMessage(exception, log, FlashMessages.GENERIC_FALLBACK));
+            return "redirect:/patient/appointments/" + id + "/reschedule";
+        }
+        return "redirect:/patient/appointments";
+    }
+
+    private boolean isStaleOffer(IllegalStateException exception) {
+        return "This time slot is full. Please choose another one.".equals(exception.getMessage())
+                || "The doctor is not available on this date.".equals(exception.getMessage())
+                || "You already have a booking in this time slot.".equals(exception.getMessage());
     }
 
     // ── Medical records ───────────────────────────────────────────────────────

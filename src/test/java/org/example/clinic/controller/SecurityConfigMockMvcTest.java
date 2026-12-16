@@ -27,6 +27,7 @@ import org.example.clinic.service.NotificationService;
 import org.example.clinic.service.PaymentOrderService;
 import org.example.clinic.service.QueueService;
 import org.example.clinic.service.TransactionService;
+import org.example.clinic.service.RescheduleOfferView;
 import org.example.clinic.service.UserService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -42,6 +43,7 @@ import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
@@ -49,13 +51,18 @@ import java.util.Optional;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.time.ZoneOffset;
 import java.util.stream.Stream;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -65,6 +72,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.flash;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.model;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.forwardedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrlPattern;
@@ -72,6 +80,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.view;
 import static org.mockito.Mockito.doThrow;
+import static org.assertj.core.api.Assertions.assertThat;
 
 @WebMvcTest(
         controllers = {
@@ -102,6 +111,8 @@ class SecurityConfigMockMvcTest {
     @MockBean
     private AppointmentService appointmentService;
     @MockBean
+    private org.example.clinic.service.AppointmentChangeService appointmentChangeService;
+    @MockBean
     private DoctorService doctorService;
     @MockBean
     private DoctorAccountService doctorAccountService;
@@ -125,6 +136,9 @@ class SecurityConfigMockMvcTest {
     private MedicineService medicineService;
     @MockBean
     private QueueService queueService;
+    @MockBean private org.example.clinic.service.RescheduleOfferService rescheduleOfferService;
+    @MockBean private org.example.clinic.service.ForcedRescheduleService forcedRescheduleService;
+    @MockBean private org.example.clinic.service.DoctorTimeOffService doctorTimeOffService;
 
     @BeforeEach
     void setUpControllerData() {
@@ -134,7 +148,11 @@ class SecurityConfigMockMvcTest {
         lenient().when(appointmentService.findAll()).thenReturn(List.of());
         lenient().when(appointmentService.findByStatus(any())).thenReturn(List.of());
         lenient().when(appointmentService.findByPatientId(anyInt())).thenReturn(List.of());
+        lenient().when(rescheduleOfferService.groupOpenByAppointmentIds(anyCollection())).thenReturn(java.util.Map.of());
+        lenient().when(rescheduleOfferService.hasOpenOffers(anyCollection())).thenReturn(java.util.Map.of());
         lenient().when(appointmentService.findByDoctorId(anyInt())).thenReturn(List.of());
+        lenient().when(rescheduleOfferService.groupOpenByAppointmentIds(anyCollection())).thenReturn(java.util.Map.of());
+        lenient().when(rescheduleOfferService.hasOpenOffers(anyCollection())).thenReturn(java.util.Map.of());
         lenient().when(doctorService.findAll()).thenReturn(List.of());
         lenient().when(doctorService.findByUserId(anyInt()))
                 .thenReturn(Optional.of(Doctor.builder().id(20).name("Test Doctor")
@@ -170,6 +188,32 @@ class SecurityConfigMockMvcTest {
                         .with(user("receptionist@example.com").roles("RECEPTIONIST")))
                 .andExpect(status().isOk())
                 .andExpect(model().attribute("queryDate", CLINIC_TODAY));
+    }
+
+    @org.junit.jupiter.api.Test
+    void receptionistAppointmentsShowRescheduleReasonTimeOfferCountAndCancelAction() throws Exception {
+        Appointment pending = Appointment.builder().id(78).patientId(3).doctorId(20)
+                .date(CLINIC_TODAY.minusDays(1)).time(LocalTime.of(9, 0)).endTime(LocalTime.of(10, 0))
+                .status(AppointmentStatus.PENDING_RESCHEDULE)
+                .rescheduleReason(org.example.clinic.entity.RescheduleReason.DOCTOR_ABSENT)
+                .rescheduleRequestedAt(LocalDateTime.of(2026, 12, 12, 18, 30)).build();
+        when(appointmentService.findAll()).thenReturn(List.of(pending));
+        when(rescheduleOfferService.groupOpenByAppointmentIds(List.of(78))).thenReturn(java.util.Map.of(78, List.of(
+                new RescheduleOfferView(1, 78, 12, CLINIC_TODAY.plusDays(1), LocalTime.of(9, 0),
+                        LocalTime.NOON, 20, "Test Doctor", CLINIC_TODAY.atTime(18, 0)),
+                new RescheduleOfferView(2, 78, 14, CLINIC_TODAY.plusDays(2), LocalTime.of(9, 0),
+                        LocalTime.NOON, 21, "Another Doctor", CLINIC_TODAY.atTime(18, 0)))));
+
+        mockMvc.perform(get("/receptionist/appointments")
+                        .with(user("receptionist@example.com").roles("RECEPTIONIST")))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute("needsRescheduling", List.of(pending)))
+                .andExpect(model().attribute("openRescheduleOfferCounts", java.util.Map.of(78, 2)))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Needs rescheduling")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Doctor unavailable")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("2026-12-12T18:30")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("2</td>")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("/receptionist/appointments/78/cancel")));
     }
 
     @org.junit.jupiter.api.Test
@@ -289,6 +333,165 @@ class SecurityConfigMockMvcTest {
                         .with(csrf()))
                 .andExpect(status().isForbidden())
                 .andExpect(view().name("error/403"));
+    }
+
+    @org.junit.jupiter.api.Test
+    void patientCancellationRuleMessageIsFlashed() throws Exception {
+        doThrow(new IllegalStateException("Cancellation is closed within 2 hours of the appointment. Contact the clinic."))
+                .when(appointmentChangeService).cancel(eq(42), any(), isNull());
+
+        mockMvc.perform(post("/patient/appointments/42/cancel")
+                        .with(user(clinicPrincipal("patient@example.com", 3, Role.PATIENT)))
+                        .with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(flash().attribute("errorMsg",
+                        "Cancellation is closed within 2 hours of the appointment. Contact the clinic."));
+    }
+
+    @org.junit.jupiter.api.Test
+    void receptionistCancellationRuleMessageIsFlashed() throws Exception {
+        doThrow(new IllegalStateException("This appointment can no longer be cancelled."))
+                .when(appointmentChangeService).cancel(eq(42), any(), isNull());
+
+        mockMvc.perform(post("/receptionist/appointments/42/cancel")
+                        .with(user(clinicPrincipal("receptionist@example.com", 2, Role.RECEPTIONIST)))
+                        .with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(flash().attribute("errorMsg", "This appointment can no longer be cancelled."));
+    }
+
+    @org.junit.jupiter.api.Test
+    void receptionistRefundFailureIsFlashed() throws Exception {
+        doThrow(new IllegalStateException("This refund is not awaiting processing."))
+                .when(appointmentChangeService).markRefunded(404, 2);
+
+        mockMvc.perform(post("/receptionist/transactions/404/refund-done")
+                        .with(user(clinicPrincipal("receptionist@example.com", 2, Role.RECEPTIONIST)))
+                        .with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(flash().attribute("errorMsg", "This refund is not awaiting processing."));
+    }
+
+    @org.junit.jupiter.api.Test
+    void patientCancellationPageShowsControllerComputedCutoffFlags() throws Exception {
+        when(appointmentChangeService.cancellationCutoffHours()).thenReturn(2);
+        when(appointmentChangeService.rescheduleCutoffHours()).thenReturn(2);
+        when(appointmentChangeService.maxPatientRescheduleChanges()).thenReturn(2);
+        LocalDate today = CLINIC_TODAY;
+        Appointment insideCutoff = Appointment.builder().id(101).patientId(3).date(today)
+                .time(java.time.LocalTime.of(1, 0)).status(AppointmentStatus.CONFIRMED).build();
+        Appointment outsideCutoff = Appointment.builder().id(102).patientId(3).date(today)
+                .time(java.time.LocalTime.of(4, 0)).status(AppointmentStatus.CONFIRMED).build();
+        Appointment awaitingPayment = Appointment.builder().id(103).patientId(3).date(today)
+                .time(java.time.LocalTime.of(0, 15)).status(AppointmentStatus.APPROVED_AWAITING_PAYMENT).build();
+        Appointment noChanges = Appointment.builder().id(104).patientId(3).date(today.plusDays(1))
+                .time(java.time.LocalTime.of(4, 0)).rescheduleCount(2).status(AppointmentStatus.CONFIRMED).build();
+        when(appointmentService.findByPatientId(3)).thenReturn(List.of(insideCutoff, outsideCutoff, awaitingPayment, noChanges));
+        when(paymentOrderService.findAppointmentOrder(anyInt())).thenReturn(Optional.empty());
+
+        MvcResult result = mockMvc.perform(get("/patient/appointments")
+                        .with(user(clinicPrincipal("patient@example.com", 3, Role.PATIENT))))
+                .andExpect(status().isOk())
+                .andExpect(view().name("patient/appointments"))
+                .andReturn();
+        @SuppressWarnings("unchecked")
+        List<PatientController.PatientAppointmentView> views = (List<PatientController.PatientAppointmentView>)
+                result.getModelAndView().getModel().get("appointments");
+
+        assertThat(views.get(0).canCancel()).isFalse();
+        assertThat(views.get(0).cancellationClosed()).isTrue();
+        assertThat(views.get(1).canCancel()).isTrue();
+        assertThat(views.get(1).cancellationClosed()).isFalse();
+        assertThat(views.get(2).canCancel()).isTrue();
+        assertThat(views.get(0).canReschedule()).isFalse();
+        assertThat(views.get(0).rescheduleReason()).isEqualTo("Reschedule closed: starts within 2 hours");
+        assertThat(views.get(1).canReschedule()).isTrue();
+        assertThat(views.get(1).rescheduleReason()).isNull();
+        assertThat(views.get(3).canReschedule()).isFalse();
+        assertThat(views.get(3).rescheduleReason()).isEqualTo("No changes left");
+    }
+
+    @org.junit.jupiter.api.Test
+    void patientCannotRescheduleAnotherPatientsAppointment() throws Exception {
+        when(appointmentService.findById(77)).thenReturn(Optional.of(Appointment.builder()
+                .id(77).patientId(99).status(AppointmentStatus.CONFIRMED).build()));
+
+        mockMvc.perform(get("/patient/appointments/77/reschedule")
+                        .with(user(clinicPrincipal("patient@example.com", 3, Role.PATIENT))))
+                .andExpect(status().isForbidden())
+                .andExpect(view().name("error/403"));
+    }
+
+    @org.junit.jupiter.api.Test
+    void unknownRescheduleAppointmentGetsNotFoundView() throws Exception {
+        when(appointmentService.findById(404)).thenReturn(Optional.empty());
+
+        mockMvc.perform(get("/patient/appointments/404/reschedule")
+                        .with(user(clinicPrincipal("patient@example.com", 3, Role.PATIENT))))
+                .andExpect(status().isNotFound())
+                .andExpect(view().name("error/404"));
+    }
+
+    @org.junit.jupiter.api.Test
+    void acceptingAnotherPatientsOfferIsForbidden() throws Exception {
+        when(appointmentService.findById(78)).thenReturn(Optional.of(Appointment.builder()
+                .id(78).patientId(3).status(AppointmentStatus.PENDING_RESCHEDULE).build()));
+        when(rescheduleOfferService.belongsToPatient(90, 3)).thenReturn(false);
+
+        mockMvc.perform(post("/patient/appointments/78/reschedule/offers/90/accept")
+                        .with(user(clinicPrincipal("patient@example.com", 3, Role.PATIENT))).with(csrf()))
+                .andExpect(status().isForbidden())
+                .andExpect(view().name("error/403"));
+    }
+
+    @org.junit.jupiter.api.Test
+    void pendingRescheduleShowsReasonOffersAndChooserLink() throws Exception {
+        Appointment pending = Appointment.builder().id(92).patientId(3).status(AppointmentStatus.PENDING_RESCHEDULE)
+                .rescheduleReason(org.example.clinic.entity.RescheduleReason.DOCTOR_ABSENT)
+                .date(CLINIC_TODAY.plusDays(1)).time(java.time.LocalTime.of(9, 0)).build();
+        when(appointmentService.findByPatientId(3)).thenReturn(List.of(pending));
+        when(paymentOrderService.findAppointmentOrder(92)).thenReturn(Optional.empty());
+        when(rescheduleOfferService.groupOpenByAppointmentIds(List.of(92))).thenReturn(java.util.Map.of(92, List.of(
+                new org.example.clinic.service.RescheduleOfferView(8, 92, 14, CLINIC_TODAY.plusDays(2),
+                        java.time.LocalTime.of(10, 0), java.time.LocalTime.of(11, 0), 22, "Dr Sample",
+                        CLINIC_TODAY.atTime(12, 0)))));
+
+        mockMvc.perform(get("/patient/appointments")
+                        .with(user(clinicPrincipal("patient@example.com", 3, Role.PATIENT))))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Your doctor is unavailable on that day.")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Accept")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Choose another time")));
+    }
+
+    @org.junit.jupiter.api.Test
+    void staleOfferIsRefreshedAndPatientIsSentToChooser() throws Exception {
+        when(appointmentService.findById(79)).thenReturn(Optional.of(Appointment.builder()
+                .id(79).patientId(3).status(AppointmentStatus.PENDING_RESCHEDULE).build()));
+        when(rescheduleOfferService.belongsToPatient(91, 3)).thenReturn(true);
+        org.mockito.Mockito.when(rescheduleOfferService.accept(eq(79), eq(91), any()))
+                .thenThrow(new IllegalStateException("The doctor is not available on this date."));
+
+        mockMvc.perform(post("/patient/appointments/79/reschedule/offers/91/accept")
+                        .with(user(clinicPrincipal("patient@example.com", 3, Role.PATIENT))).with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/patient/appointments/79/reschedule"))
+                .andExpect(flash().attribute("errorMsg", "That time is no longer available. Here are new options."));
+        verify(forcedRescheduleService).refreshOffers(79, 91);
+    }
+
+    @org.junit.jupiter.api.Test
+    void malformedRescheduleSlotShowsFriendlyFlashMessage() throws Exception {
+        when(appointmentService.findById(77)).thenReturn(Optional.of(Appointment.builder()
+                .id(77).patientId(3).status(AppointmentStatus.CONFIRMED).build()));
+
+        mockMvc.perform(post("/patient/appointments/77/reschedule")
+                        .param("slot", "not-a-slot")
+                        .with(user(clinicPrincipal("patient@example.com", 3, Role.PATIENT)))
+                        .with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(flash().attribute("errorMsg", "Please choose a time slot."));
+        verify(appointmentChangeService, never()).move(anyInt(), anyInt(), any(), any(), any());
     }
 
     @org.junit.jupiter.api.Test
@@ -421,6 +624,8 @@ class SecurityConfigMockMvcTest {
     @org.junit.jupiter.api.Test
     void cancellingUnknownPatientAppointmentGetsNotFoundView() throws Exception {
         when(appointmentService.findById(404)).thenReturn(Optional.empty());
+        doThrow(new ResponseStatusException(HttpStatus.NOT_FOUND))
+                .when(appointmentChangeService).cancel(eq(404), any(), isNull());
 
         mockMvc.perform(post("/patient/appointments/404/cancel")
                         .with(user(clinicPrincipal("patient@example.com", 3, Role.PATIENT)))
@@ -432,6 +637,8 @@ class SecurityConfigMockMvcTest {
     @org.junit.jupiter.api.Test
     void receptionistCancellingUnknownAppointmentGetsNotFoundView() throws Exception {
         when(appointmentService.findById(404)).thenReturn(Optional.empty());
+        doThrow(new ResponseStatusException(HttpStatus.NOT_FOUND))
+                .when(appointmentChangeService).cancel(eq(404), any(), isNull());
 
         mockMvc.perform(post("/receptionist/appointments/404/cancel")
                         .with(user(clinicPrincipal("receptionist@example.com", 2, Role.RECEPTIONIST)))

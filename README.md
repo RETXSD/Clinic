@@ -80,6 +80,8 @@ By default, the application runs at `http://localhost:8081`. Instructions for th
 
 The role, permission, and resource ownership models are described in [docs/RBAC.md](docs/RBAC.md).
 
+Status appointment, alur pembayaran/refund, efek seat dan queue, serta job reschedule dijelaskan di [docs/APPOINTMENT_LIFECYCLE.md](docs/APPOINTMENT_LIFECYCLE.md).
+
 ## Database scripts
 
 - `database/schema.sql` creates the final schema for new installations, including weekly doctor schedules with patient quotas.

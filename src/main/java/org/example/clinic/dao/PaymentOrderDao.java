@@ -6,6 +6,7 @@ import org.example.clinic.entity.PaymentOrderItem;
 import org.example.clinic.entity.PaymentAttemptStatus;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -29,6 +30,8 @@ public interface PaymentOrderDao {
     void updateAttemptStatus(Integer attemptId, PaymentAttemptStatus status, String transactionId,
                              String paymentType, BigDecimal grossAmount, boolean paid);
     void updateOrderStatus(Integer orderId, String status, boolean paid);
+    boolean markRefundRequested(Integer orderId, LocalDateTime requestedAt);
+    boolean markRefunded(Integer orderId, LocalDateTime refundedAt);
     void markItemStockReserved(Integer itemId, boolean reserved);
     List<PaymentOrderItem> findReservedMedicineItems(Integer orderId);
 }

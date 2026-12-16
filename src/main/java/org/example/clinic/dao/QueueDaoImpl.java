@@ -110,6 +110,11 @@ public class QueueDaoImpl implements QueueDao {
     }
 
     @Override
+    public void deleteByAppointmentId(Integer appointmentId) {
+        jdbc.update("DELETE FROM queue WHERE appointment_id=?", appointmentId);
+    }
+
+    @Override
     public void updateStatus(Integer id, QueueStatus status) {
         if (status == QueueStatus.CALLED) {
             jdbc.update("UPDATE queue SET status=?, called_at=NOW() WHERE id=?", status.name(), id);

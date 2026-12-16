@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Reschedule Appointment — ClinicIS</title>
+  <th:block th:replace="~{layout/base :: headLinks}"></th:block>
+  <link rel="stylesheet" th:href="@{/css/clinic.css}"/>
+</head>
+<body>
+<div class="app-layout">
+  <th:block th:insert="~{layout/base :: sidebar(${user}, 'appointments', ${unreadCount})}"></th:block>
+  <div class="main-content">
+    <th:block th:insert="~{layout/base :: topbar('Reschedule Appointment', ${unreadCount})}"></th:block>
+    <main class="page-content">
+      <div class="alert alert-error" th:if="${errorMsg}" th:text="${errorMsg}"></div>
+      <div class="page-header">
+        <div><h1><i class="las la-calendar-alt"></i> Reschedule appointment</h1>
+          <p>Choose a different available time with a doctor for the same service.</p></div>
+        <a th:href="@{/patient/appointments}" class="btn btn-secondary">Back</a>
+      </div>
+
+      <div class="card" style="max-width:760px;margin-bottom:22px">
+        <div class="card-header"><span class="card-title">Current appointment</span></div>
+        <div class="card-body">
+          <p><strong th:text="${appointment.serviceNameSnapshot ?: appointment.type}">Service</strong></p>
+          <p th:text="${appointment.date + ' · ' + appointment.displayTime + ' · ' + (appointment.doctorName ?: 'Doctor')}">Date · Time · Doctor</p>
+          <p class="text-muted" th:if="${appointment.status.name() == 'CONFIRMED'}"
+             th:text="|You have ${remainingChanges} reschedule changes remaining.|">You have 2 reschedule changes remaining.</p>
+        </div>
+      </div>
+
+      <div class="card" style="max-width:760px">
+        <div class="card-header"><span class="card-title">Available times</span></div>
+        <div class="card-body">
+          <p th:if="${slots.isEmpty()}" class="text-muted"
+             th:text="|No different available times in the next ${horizonDays} days for this service.|">
+            No different available times.
+          </p>
+          <form th:unless="${slots.isEmpty()}"
+                th:action="@{/patient/appointments/{id}/reschedule(id=${appointment.id})}" method="post">
+            <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+            <th:block th:replace="~{patient/fragments/slot-table :: slotTable(${slots})}"></th:block>
+            <div style="display:flex;justify-content:flex-end;gap:10px">
+              <a th:href="@{/patient/appointments}" class="btn btn-secondary">Cancel</a>
+              <button class="btn btn-primary" type="submit">Reschedule appointment</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+<th:block th:insert="~{layout/base :: scripts}"></th:block>
+</body>
+</html>

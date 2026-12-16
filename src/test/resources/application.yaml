@@ -4,3 +4,7 @@ spring:
     username: test
     password: test
     driver-class-name: com.mysql.cj.jdbc.Driver
+
+clinic:
+  reschedule:
+    job-enabled: false

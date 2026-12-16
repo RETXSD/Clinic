@@ -23,6 +23,9 @@ public class PaymentOrder {
     private String description;
     private BigDecimal totalAmount;
     private CommerceOrderStatus status;
+    private RefundStatus refundStatus;
+    private LocalDateTime refundRequestedAt;
+    private LocalDateTime refundedAt;
     private LocalDateTime createdAt;
     private LocalDateTime paidAt;
     private List<PaymentOrderItem> items;

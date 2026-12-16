@@ -4,8 +4,10 @@ import org.example.clinic.entity.DoctorSchedule;
 import org.example.clinic.entity.DayOfWeek;
 
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -16,6 +18,8 @@ public interface DoctorScheduleDao extends GenericDao<DoctorSchedule, Integer> {
     List<DoctorSchedule> findByDoctorIdAndDay(Integer doctorId, DayOfWeek day);
     List<DoctorSchedule> findByDoctorIds(Collection<Integer> doctorIds);
     Optional<DoctorSchedule> lockById(Integer scheduleId);
+    List<Integer> lockIdsByDoctorId(Integer doctorId);
     void updateQuota(Integer scheduleId, Integer quota);
     long countUpcomingAppointments(Integer scheduleId, LocalDate fromDate);
+    Map<DoctorWeekdayKey, LocalTime> findLatestEndByDoctorIds(Collection<Integer> doctorIds);
 }

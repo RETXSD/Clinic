@@ -13,6 +13,8 @@ import org.example.clinic.security.ClinicPrincipal;
 import org.example.clinic.service.AppointmentBookingService;
 import org.example.clinic.service.AppointmentService;
 import org.example.clinic.service.BookableSlotService;
+import org.example.clinic.service.RescheduleOfferService;
+import org.example.clinic.service.ForcedRescheduleService;
 import org.example.clinic.service.ClinicOfferingService;
 import org.example.clinic.service.ClinicUserDetailsService;
 import org.example.clinic.service.DoctorService;
@@ -54,6 +56,7 @@ class AccessDeniedAuditMockMvcTest {
     @MockBean private ClinicTime clinicTime;
     @MockBean private UserService userService;
     @MockBean private AppointmentService appointmentService;
+    @MockBean private org.example.clinic.service.AppointmentChangeService appointmentChangeService;
     @MockBean private DoctorService doctorService;
     @MockBean private MedicalRecordService medicalRecordService;
     @MockBean private NotificationService notificationService;
@@ -61,6 +64,8 @@ class AccessDeniedAuditMockMvcTest {
     @MockBean private PaymentOrderService paymentOrderService;
     @MockBean private AppointmentBookingService appointmentBookingService;
     @MockBean private BookableSlotService bookableSlotService;
+    @MockBean private RescheduleOfferService rescheduleOfferService;
+    @MockBean private ForcedRescheduleService forcedRescheduleService;
     @MockBean private ClinicOfferingService clinicOfferingService;
     @MockBean private DeepSeekChatService deepSeekChatService;
 

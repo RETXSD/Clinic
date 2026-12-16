@@ -34,6 +34,12 @@ public class AccessDeniedAuditLogger {
             if (path.matches("/patient/appointments/\\d+/cancel")) {
                 return "PERM_APPOINTMENT_CANCEL_OWN + access.canCancelAppointment";
             }
+            if (path.matches("/patient/appointments/\\d+/reschedule")) {
+                return "PERM_APPOINTMENT_RESCHEDULE_OWN + access.canRescheduleAppointment";
+            }
+            if (path.matches("/patient/appointments/\\d+/reschedule/offers/\\d+/accept")) {
+                return "PERM_APPOINTMENT_RESCHEDULE_OWN + access.canAcceptOffer";
+            }
             if (path.matches("/receptionist/appointments/\\d+/cancel")) {
                 return "PERM_APPOINTMENT_CANCEL_ANY + access.canCancelAppointment";
             }
@@ -51,6 +57,9 @@ public class AccessDeniedAuditLogger {
             if (path.matches("/admin/doctors/\\d+/schedules(/\\d+/(quota|delete)|/create)")) {
                 return "PERM_SCHEDULE_MANAGE";
             }
+            if (path.matches("/admin/doctors/\\d+/time-off(/\\d+/delete|/create)")) {
+                return "PERM_TIME_OFF_MANAGE";
+            }
             if (path.matches("/admin/medicines(/create|/\\d+/(delete|stock))")) return "PERM_MEDICINE_MANAGE";
             if ("/admin/services/new".equals(path) || path.matches("/admin/services/\\d+/(edit|toggle)")) {
                 return "PERM_SERVICE_MANAGE";
@@ -65,6 +74,12 @@ public class AccessDeniedAuditLogger {
         }
         if ("GET".equals(method) && path.matches("/doctor/appointments/\\d+/record")) {
             return "PERM_RECORD_WRITE_ASSIGNED + access.canAccessRecord";
+        }
+        if ("GET".equals(method) && path.matches("/patient/appointments/\\d+/reschedule")) {
+            return "PERM_APPOINTMENT_RESCHEDULE_OWN + access.canRescheduleAppointment";
+        }
+        if ("GET".equals(method) && path.matches("/admin/doctors/\\d+/time-off")) {
+            return "PERM_TIME_OFF_MANAGE";
         }
         return "METHOD_SECURITY";
     }

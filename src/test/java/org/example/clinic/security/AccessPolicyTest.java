@@ -7,6 +7,7 @@ import org.example.clinic.entity.Role;
 import org.example.clinic.service.AppointmentService;
 import org.example.clinic.service.DoctorService;
 import org.example.clinic.service.PaymentOrderService;
+import org.example.clinic.service.RescheduleOfferService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -22,6 +23,7 @@ class AccessPolicyTest {
     private AppointmentService appointmentService;
     private DoctorService doctorService;
     private PaymentOrderService paymentOrderService;
+    private RescheduleOfferService rescheduleOfferService;
     private AccessPolicy accessPolicy;
 
     @BeforeEach
@@ -29,7 +31,8 @@ class AccessPolicyTest {
         appointmentService = mock(AppointmentService.class);
         doctorService = mock(DoctorService.class);
         paymentOrderService = mock(PaymentOrderService.class);
-        accessPolicy = new AccessPolicy(appointmentService, doctorService, paymentOrderService);
+        rescheduleOfferService = mock(RescheduleOfferService.class);
+        accessPolicy = new AccessPolicy(appointmentService, doctorService, paymentOrderService, rescheduleOfferService);
     }
 
     @Test
@@ -39,6 +42,28 @@ class AccessPolicyTest {
 
         assertThat(accessPolicy.canCancelAppointment(10, authentication(7, Role.PATIENT))).isTrue();
         assertThat(accessPolicy.canCancelAppointment(11, authentication(7, Role.PATIENT))).isFalse();
+    }
+
+    @Test
+    void patientCanRescheduleOnlyTheirOwnAppointment() {
+        when(appointmentService.findById(10)).thenReturn(Optional.of(Appointment.builder().id(10).patientId(7).build()));
+        when(appointmentService.findById(11)).thenReturn(Optional.of(Appointment.builder().id(11).patientId(8).build()));
+
+        assertThat(accessPolicy.canRescheduleAppointment(10, authentication(7, Role.PATIENT))).isTrue();
+        assertThat(accessPolicy.canRescheduleAppointment(11, authentication(7, Role.PATIENT))).isFalse();
+        assertThat(accessPolicy.canRescheduleAppointment(10, authentication(9, Role.RECEPTIONIST))).isFalse();
+    }
+
+    @Test
+    void patientCanAcceptOnlyTheirOwnOfferAndMissingOfferCanReachNotFoundLookup() {
+        when(rescheduleOfferService.belongsToPatient(20, 7)).thenReturn(true);
+        when(rescheduleOfferService.belongsToPatient(21, 7)).thenReturn(false);
+        when(rescheduleOfferService.belongsToPatient(404, 7)).thenReturn(true);
+
+        assertThat(accessPolicy.canAcceptOffer(20, authentication(7, Role.PATIENT))).isTrue();
+        assertThat(accessPolicy.canAcceptOffer(21, authentication(7, Role.PATIENT))).isFalse();
+        assertThat(accessPolicy.canAcceptOffer(404, authentication(7, Role.PATIENT))).isTrue();
+        assertThat(accessPolicy.canAcceptOffer(20, authentication(8, Role.RECEPTIONIST))).isFalse();
     }
 
     @Test
@@ -62,6 +87,7 @@ class AccessPolicyTest {
         when(paymentOrderService.findOrderIfPresent(404)).thenReturn(Optional.empty());
 
         assertThat(accessPolicy.canCancelAppointment(404, authentication(7, Role.PATIENT))).isTrue();
+        assertThat(accessPolicy.canRescheduleAppointment(404, authentication(7, Role.PATIENT))).isTrue();
         assertThat(accessPolicy.canAccessRecord(404, authentication(7, Role.DOCTOR))).isTrue();
         assertThat(accessPolicy.canPayOrder(404, authentication(7, Role.PATIENT))).isTrue();
     }

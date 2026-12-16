@@ -14,6 +14,8 @@ import org.example.clinic.service.AppointmentBookingService;
 import org.example.clinic.service.AppointmentService;
 import org.example.clinic.service.BookableSlot;
 import org.example.clinic.service.BookableSlotService;
+import org.example.clinic.service.RescheduleOfferService;
+import org.example.clinic.service.ForcedRescheduleService;
 import org.example.clinic.service.ClinicOfferingService;
 import org.example.clinic.service.DeepSeekChatService;
 import org.example.clinic.service.ClinicUserDetailsService;
@@ -70,6 +72,7 @@ class PatientBookingMockMvcTest {
     @MockBean private UserService userService;
     @MockBean private ClinicTime clinicTime;
     @MockBean private AppointmentService appointmentService;
+    @MockBean private org.example.clinic.service.AppointmentChangeService appointmentChangeService;
     @MockBean private DoctorService doctorService;
     @MockBean private MedicalRecordService medicalRecordService;
     @MockBean private NotificationService notificationService;
@@ -79,6 +82,8 @@ class PatientBookingMockMvcTest {
     @MockBean private PaymentOrderService paymentOrderService;
     @MockBean private AppointmentBookingService appointmentBookingService;
     @MockBean private BookableSlotService bookableSlotService;
+    @MockBean private RescheduleOfferService rescheduleOfferService;
+    @MockBean private ForcedRescheduleService forcedRescheduleService;
 
     @BeforeEach
     void setUp() {

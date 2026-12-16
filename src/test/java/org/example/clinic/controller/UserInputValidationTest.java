@@ -59,6 +59,8 @@ class UserInputValidationTest {
     @MockBean
     private AppointmentService appointmentService;
     @MockBean
+    private org.example.clinic.service.AppointmentChangeService appointmentChangeService;
+    @MockBean
     private DoctorService doctorService;
     @MockBean
     private MedicalRecordService medicalRecordService;
@@ -78,6 +80,10 @@ class UserInputValidationTest {
     private BookableSlotService bookableSlotService;
     @MockBean
     private AccessDeniedAuditLogger accessDeniedAuditLogger;
+    @MockBean
+    private org.example.clinic.service.RescheduleOfferService rescheduleOfferService;
+    @MockBean
+    private org.example.clinic.service.ForcedRescheduleService forcedRescheduleService;
 
     @BeforeEach
     void setUpPatient() {

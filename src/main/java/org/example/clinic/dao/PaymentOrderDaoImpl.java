@@ -26,6 +26,8 @@ public class PaymentOrderDaoImpl implements PaymentOrderDao {
 
     private final RowMapper<PaymentOrder> orderMapper = (rs, rowNum) -> {
         Timestamp paidAt = rs.getTimestamp("paid_at");
+        Timestamp refundRequestedAt = rs.getTimestamp("refund_requested_at");
+        Timestamp refundedAt = rs.getTimestamp("refunded_at");
         PaymentOrder order = PaymentOrder.builder()
                 .id(rs.getInt("id"))
                 .orderCode(rs.getString("order_code"))
@@ -35,6 +37,9 @@ public class PaymentOrderDaoImpl implements PaymentOrderDao {
                 .description(rs.getString("description"))
                 .totalAmount(rs.getBigDecimal("total_amount"))
                 .status(CommerceOrderStatus.valueOf(rs.getString("status")))
+                .refundStatus(RefundStatus.valueOf(rs.getString("refund_status")))
+                .refundRequestedAt(refundRequestedAt == null ? null : refundRequestedAt.toLocalDateTime())
+                .refundedAt(refundedAt == null ? null : refundedAt.toLocalDateTime())
                 .createdAt(rs.getTimestamp("created_at").toLocalDateTime())
                 .paidAt(paidAt == null ? null : paidAt.toLocalDateTime())
                 .build();
@@ -215,6 +220,20 @@ public class PaymentOrderDaoImpl implements PaymentOrderDao {
     public void updateOrderStatus(Integer orderId, String status, boolean paid) {
         jdbc.update("UPDATE payment_orders SET status=?, paid_at=CASE WHEN ? THEN CURRENT_TIMESTAMP ELSE paid_at END WHERE id=?",
                 status, paid, orderId);
+    }
+
+    @Override
+    public boolean markRefundRequested(Integer orderId, java.time.LocalDateTime requestedAt) {
+        return jdbc.update("UPDATE payment_orders SET refund_status='REQUESTED', refund_requested_at=? "
+                        + "WHERE id=? AND refund_status='NONE'",
+                Timestamp.valueOf(requestedAt), orderId) == 1;
+    }
+
+    @Override
+    public boolean markRefunded(Integer orderId, java.time.LocalDateTime refundedAt) {
+        return jdbc.update("UPDATE payment_orders SET refund_status='REFUNDED', refunded_at=? "
+                        + "WHERE id=? AND refund_status='REQUESTED'",
+                Timestamp.valueOf(refundedAt), orderId) == 1;
     }
 
     @Override

@@ -11,3 +11,5 @@ spring:
 clinic:
   payments:
     reservation-cleanup-ms: 86400000
+  reschedule:
+    job-enabled: false

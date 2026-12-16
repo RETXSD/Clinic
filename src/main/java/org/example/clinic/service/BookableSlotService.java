@@ -23,10 +23,12 @@ import java.util.Set;
 public class BookableSlotService {
     private final DoctorService doctorService;
     private final AppointmentService appointmentService;
+    private final DoctorTimeOffService timeOffService;
     private final ClinicTime clinicTime;
     private final int horizonDays;
 
     public BookableSlotService(DoctorService doctorService, AppointmentService appointmentService,
+                               DoctorTimeOffService timeOffService,
                                ClinicTime clinicTime,
                                @Value("${clinic.booking.horizon-days:14}") int horizonDays) {
         if (horizonDays < 1) {
@@ -34,6 +36,7 @@ public class BookableSlotService {
         }
         this.doctorService = doctorService;
         this.appointmentService = appointmentService;
+        this.timeOffService = timeOffService;
         this.clinicTime = clinicTime;
         this.horizonDays = horizonDays;
     }
@@ -56,6 +59,7 @@ public class BookableSlotService {
         LocalDate today = clinicTime.today();
         LocalDate lastDate = today.plusDays(horizonDays - 1L);
         LocalTime now = clinicTime.now();
+        Set<DoctorDateKey> unavailableDates = timeOffService.findUnavailableDates(doctorIds, today, lastDate);
         List<SlotCandidate> candidates = new ArrayList<>();
         for (int offset = 0; offset < horizonDays; offset++) {
             LocalDate date = today.plusDays(offset);
@@ -64,7 +68,9 @@ public class BookableSlotService {
                 if (schedule.getDayOfWeek() != day) continue;
                 if (offset == 0 && !schedule.getStartTime().isAfter(now)) continue;
                 Doctor doctor = doctorsById.get(schedule.getDoctorId());
-                if (doctor != null) candidates.add(new SlotCandidate(schedule, doctor, date));
+                if (doctor != null && !unavailableDates.contains(new DoctorDateKey(doctor.getId(), date))) {
+                    candidates.add(new SlotCandidate(schedule, doctor, date));
+                }
             }
         }
         if (candidates.isEmpty()) return List.of();

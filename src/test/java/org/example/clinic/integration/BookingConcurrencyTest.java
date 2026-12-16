@@ -2,6 +2,7 @@ package org.example.clinic.integration;
 
 import org.example.clinic.entity.Appointment;
 import org.example.clinic.entity.AppointmentStatus;
+import org.example.clinic.service.Actor;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
@@ -56,7 +57,7 @@ class BookingConcurrencyTest extends MySqlConcurrencyTestSupport {
         assertThat(first.getSeatNo()).isEqualTo(1);
         assertThat(second.getSeatNo()).isEqualTo(2);
 
-        appointmentService.cancel(first.getId());
+        appointmentChangeService.cancel(first.getId(), new Actor(Actor.Role.SYSTEM, null), "Test seat release");
         assertThat(jdbc.queryForObject("SELECT seat_no FROM appointments WHERE id=?", Integer.class, first.getId()))
                 .isNull();
 

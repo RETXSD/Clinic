@@ -75,6 +75,20 @@ CREATE TABLE doctor_schedules (
                                       FOREIGN KEY (doctor_id) REFERENCES doctors(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
+CREATE TABLE doctor_time_off (
+                               id          INT NOT NULL AUTO_INCREMENT,
+                               doctor_id   INT NOT NULL,
+                               date_from   DATE NOT NULL,
+                               date_to     DATE NOT NULL,
+                               reason      VARCHAR(160) NULL,
+                               created_at  DATETIME NOT NULL,
+                               PRIMARY KEY (id),
+                               KEY idx_doctor_time_off_range (doctor_id, date_from, date_to),
+                               CONSTRAINT chk_doctor_time_off_dates CHECK (date_to >= date_from),
+                               CONSTRAINT fk_doctor_time_off_doctor
+                                   FOREIGN KEY (doctor_id) REFERENCES doctors(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
 -- ============================================
 --  4. APPOINTMENTS
 --     Core table. Stores all appointment data
@@ -110,11 +124,17 @@ CREATE TABLE appointments (
                               end_time         TIME      NULL,
                               schedule_id      INT       NULL,
                               seat_no          INT UNSIGNED NULL,
+                              reschedule_count TINYINT UNSIGNED NOT NULL DEFAULT 0,
+                              reschedule_reason ENUM('DOCTOR_ABSENT','NOT_EXAMINED') NULL,
+                              reschedule_requested_at DATETIME NULL,
                               service_id       INT       DEFAULT NULL,
                               service_name_snapshot VARCHAR(150) DEFAULT NULL,
                               service_price_snapshot DECIMAL(10,2) DEFAULT NULL,
                               status           ENUM('PENDING','APPROVED_AWAITING_PAYMENT','CONFIRMED','DONE','CANCELLED','PENDING_RESCHEDULE')
                                NOT NULL DEFAULT 'PENDING',
+                              cancelled_at     DATETIME  NULL,
+                              cancelled_by     ENUM('PATIENT','RECEPTIONIST','SYSTEM') NULL,
+                              cancel_reason    VARCHAR(200) NULL,
                               active_booking_key VARCHAR(40) GENERATED ALWAYS AS
                                   (IF(schedule_id IS NULL OR status='CANCELLED', NULL,
                                       CONCAT(patient_id, ':', schedule_id, ':', `date`))) VIRTUAL,
@@ -135,6 +155,40 @@ CREATE TABLE appointments (
                                   FOREIGN KEY (service_id) REFERENCES clinic_services(id) ON DELETE SET NULL,
                               CONSTRAINT fk_appt_schedule
                                   FOREIGN KEY (schedule_id) REFERENCES doctor_schedules(id) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
+CREATE TABLE reschedule_offers (
+                                  id              INT NOT NULL AUTO_INCREMENT,
+                                  appointment_id  INT NOT NULL,
+                                  schedule_id     INT NOT NULL,
+                                  offer_date      DATE NOT NULL,
+                                  status          ENUM('OFFERED','ACCEPTED','EXPIRED','SUPERSEDED') NOT NULL DEFAULT 'OFFERED',
+                                  created_at      DATETIME NOT NULL,
+                                  expires_at      DATETIME NOT NULL,
+                                  PRIMARY KEY (id),
+                                  KEY idx_reschedule_offers_appointment_status (appointment_id, status),
+                                  CONSTRAINT fk_reschedule_offer_appointment
+                                      FOREIGN KEY (appointment_id) REFERENCES appointments(id) ON DELETE CASCADE,
+                                  CONSTRAINT fk_reschedule_offer_schedule
+                                      FOREIGN KEY (schedule_id) REFERENCES doctor_schedules(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE appointment_events (
+                                   id              INT NOT NULL AUTO_INCREMENT,
+                                   appointment_id  INT NOT NULL,
+                                   event_type      VARCHAR(40) NOT NULL,
+                                   actor_role      VARCHAR(20) NOT NULL,
+                                   actor_id        INT NULL,
+                                   from_date       DATE NULL,
+                                   from_time       TIME NULL,
+                                   to_date         DATE NULL,
+                                   to_time         TIME NULL,
+                                   note            VARCHAR(200) NULL,
+                                   created_at      DATETIME NOT NULL,
+                                   PRIMARY KEY (id),
+                                   KEY idx_events_appointment (appointment_id, id),
+                                   CONSTRAINT fk_event_appointment
+                                       FOREIGN KEY (appointment_id) REFERENCES appointments(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
 -- ============================================
@@ -277,6 +331,9 @@ CREATE TABLE payment_orders (
                                description    VARCHAR(180) NOT NULL,
                                total_amount   DECIMAL(10,2) NOT NULL,
                                status         ENUM('UNPAID','PAID','CANCELLED') NOT NULL DEFAULT 'UNPAID',
+                               refund_status  ENUM('NONE','REQUESTED','REFUNDED') NOT NULL DEFAULT 'NONE',
+                               refund_requested_at DATETIME NULL,
+                               refunded_at    DATETIME NULL,
                                created_at     TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
                                paid_at        TIMESTAMP    NULL DEFAULT NULL,
                                updated_at     TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,

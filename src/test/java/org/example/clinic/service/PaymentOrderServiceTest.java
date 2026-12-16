@@ -51,6 +51,8 @@ class PaymentOrderServiceTest {
     @Mock
     private AppointmentService appointmentService;
     @Mock
+    private AppointmentChangeService appointmentChangeService;
+    @Mock
     private MedicalRecordDao medicalRecordDao;
     @Mock
     private PrescriptionDao prescriptionDao;
@@ -96,8 +98,7 @@ class PaymentOrderServiceTest {
 
         paymentOrderService.cleanupExpiredUnpaidOrders();
 
-        verify(orderDao).updateOrderStatus(1, CommerceOrderStatus.CANCELLED.name(), false);
-        verify(appointmentService).cancel(42);
+        verify(appointmentChangeService).cancel(42, new Actor(Actor.Role.SYSTEM, null), "Payment expired or failed");
         verify(midtrans, never()).getTransactionStatus(anyString());
     }
 
@@ -122,9 +123,8 @@ class PaymentOrderServiceTest {
 
         InOrder calls = inOrder(midtrans, orderDao);
         calls.verify(midtrans).getTransactionStatus(GATEWAY_ORDER_ID);
-        calls.verify(orderDao).updateOrderStatus(1, CommerceOrderStatus.CANCELLED.name(), false);
+        verify(appointmentChangeService).cancel(42, new Actor(Actor.Role.SYSTEM, null), "Payment expired or failed");
         verify(orderDao).isLatestAttemptOlderThan(1, 60);
-        verify(appointmentService).cancel(42);
     }
 
     @Test
@@ -223,8 +223,7 @@ class PaymentOrderServiceTest {
 
         verify(orderDao).updateAttemptStatus(8, PaymentAttemptStatus.EXPIRED,
                 "tx-123", "credit_card", AMOUNT, false);
-        verify(orderDao).updateOrderStatus(1, CommerceOrderStatus.CANCELLED.name(), false);
-        verify(appointmentService).cancel(42);
+        verify(appointmentChangeService).cancel(42, new Actor(Actor.Role.SYSTEM, null), "Payment expired or failed");
     }
 
     @Test
@@ -275,7 +274,7 @@ class PaymentOrderServiceTest {
         when(midtrans.getTransactionStatus(GATEWAY_ORDER_ID)).thenReturn(statusResponse(
                 GATEWAY_ORDER_ID, "200", "75000.00", "settlement"));
         when(orderDao.lockById(1)).thenReturn(Optional.of(order(CommerceOrderStatus.UNPAID)));
-        when(appointmentService.findById(42)).thenReturn(Optional.of(Appointment.builder().id(42)
+        when(appointmentService.lockById(42)).thenReturn(Optional.of(Appointment.builder().id(42)
                 .status(AppointmentStatus.APPROVED_AWAITING_PAYMENT).build()));
 
         paymentOrderService.handleNotification(notification("75000.00", "valid"));
@@ -283,6 +282,29 @@ class PaymentOrderServiceTest {
         verify(orderDao).updateAttemptStatus(8, PaymentAttemptStatus.PAID, "tx-123", "credit_card", AMOUNT, true);
         verify(orderDao).updateOrderStatus(1, CommerceOrderStatus.PAID.name(), true);
         verify(appointmentService).confirm(42);
+        InOrder calls = inOrder(orderDao, appointmentService);
+        calls.verify(orderDao).lockById(1);
+        calls.verify(appointmentService).lockById(42);
+    }
+
+    @Test
+    void settlementForCancelledAppointmentRequestsRefundWithoutConfirmingOrQueueing() throws Exception {
+        stubValidNotification("75000.00", "valid");
+        when(midtrans.getTransactionStatus(GATEWAY_ORDER_ID)).thenReturn(statusResponse(
+                GATEWAY_ORDER_ID, "200", "75000.00", "settlement"));
+        when(orderDao.lockById(1)).thenReturn(Optional.of(order(CommerceOrderStatus.CANCELLED)));
+        when(appointmentService.lockById(42)).thenReturn(Optional.of(Appointment.builder().id(42)
+                .patientId(2).status(AppointmentStatus.CANCELLED).build()));
+
+        paymentOrderService.handleNotification(notification("75000.00", "valid"));
+
+        verify(orderDao).updateOrderStatus(1, CommerceOrderStatus.PAID.name(), true);
+        verify(appointmentChangeService).requestRefundForLatePayment(
+                org.mockito.ArgumentMatchers.argThat(order -> order.getStatus() == CommerceOrderStatus.CANCELLED),
+                org.mockito.ArgumentMatchers.argThat(appointment -> appointment.getStatus() == AppointmentStatus.CANCELLED));
+        verify(appointmentService, never()).confirm(42);
+        verify(queueService, never()).createQueueEntry(org.mockito.ArgumentMatchers.anyInt(),
+                org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.any());
     }
 
     @Test
@@ -293,7 +315,7 @@ class PaymentOrderServiceTest {
         when(orderDao.lockById(1)).thenReturn(
                 Optional.of(order(CommerceOrderStatus.UNPAID)),
                 Optional.of(order(CommerceOrderStatus.PAID)));
-        when(appointmentService.findById(42)).thenReturn(Optional.of(Appointment.builder().id(42)
+        when(appointmentService.lockById(42)).thenReturn(Optional.of(Appointment.builder().id(42)
                 .status(AppointmentStatus.APPROVED_AWAITING_PAYMENT).build()));
 
         paymentOrderService.handleNotification(notification("75000.00", "valid"));

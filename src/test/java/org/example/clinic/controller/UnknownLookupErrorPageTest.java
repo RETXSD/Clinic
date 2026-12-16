@@ -46,6 +46,8 @@ class UnknownLookupErrorPageTest {
     @MockBean
     private AppointmentService appointmentService;
     @MockBean
+    private org.example.clinic.service.AppointmentChangeService appointmentChangeService;
+    @MockBean
     private QueueService queueService;
     @MockBean
     private MedicalRecordService medicalRecordService;
@@ -55,6 +57,7 @@ class UnknownLookupErrorPageTest {
     private DoctorService doctorService;
     @MockBean
     private PaymentOrderService paymentOrderService;
+    @MockBean private org.example.clinic.service.RescheduleOfferService rescheduleOfferService;
 
     @BeforeEach
     void setUpUser() {

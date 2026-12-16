@@ -55,6 +55,8 @@
                 <td class="td-actions">
                   <a class="btn btn-secondary btn-sm"
                      th:href="@{/admin/doctors/{id}/schedules(id=${d.id})}">Schedule</a>
+                  <a class="btn btn-outline btn-sm"
+                     th:href="@{/admin/doctors/{id}/time-off(id=${d.id})}">Time off</a>
                   <span class="badge badge-pending" th:if="${scheduleCounts[d.id] == 0}">No schedule</span>
                   <form th:action="@{/admin/doctors/{id}/toggle(id=${d.id})}" method="post">
                     <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>

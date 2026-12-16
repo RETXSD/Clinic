@@ -20,6 +20,8 @@ import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.time.LocalTime;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.time.format.DateTimeParseException;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -42,19 +44,25 @@ public class AdminController {
     private final MedicineService medicineService;
     private final AppointmentService appointmentService;
     private final NotificationService notificationService;
+    private final DoctorTimeOffService doctorTimeOffService;
+    private final ForcedRescheduleService forcedRescheduleService;
 
     public AdminController(UserService userService,
                            DoctorService doctorService,
                            DoctorAccountService doctorAccountService,
                            MedicineService medicineService,
                            AppointmentService appointmentService,
-                           NotificationService notificationService) {
+                           NotificationService notificationService,
+                           DoctorTimeOffService doctorTimeOffService,
+                           ForcedRescheduleService forcedRescheduleService) {
         this.userService = userService;
         this.doctorService = doctorService;
         this.doctorAccountService = doctorAccountService;
         this.medicineService = medicineService;
         this.appointmentService = appointmentService;
         this.notificationService = notificationService;
+        this.doctorTimeOffService = doctorTimeOffService;
+        this.forcedRescheduleService = forcedRescheduleService;
     }
 
     private User currentUser(UserDetails ud) {
@@ -166,6 +174,83 @@ public class AdminController {
         model.addAttribute("daysOfWeek", DayOfWeek.values());
         model.addAttribute("unreadCount", notificationService.countUnread(user.getId()));
         return "admin/doctor-schedules";
+    }
+
+    @GetMapping("/doctors/{id}/time-off")
+    @PreAuthorize("hasAuthority('PERM_TIME_OFF_MANAGE')")
+    public String doctorTimeOff(@PathVariable Integer id,
+                                @AuthenticationPrincipal UserDetails ud,
+                                Model model) {
+        Doctor doctor = doctorService.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        User user = currentUser(ud);
+        model.addAttribute("user", user);
+        model.addAttribute("doctor", doctor);
+        model.addAttribute("timeOffPeriods", doctorTimeOffService.findByDoctorId(id));
+        model.addAttribute("unreadCount", notificationService.countUnread(user.getId()));
+        return "admin/doctor-time-off";
+    }
+
+    @PostMapping("/doctors/{id}/time-off/create")
+    @PreAuthorize("hasAuthority('PERM_TIME_OFF_MANAGE')")
+    public String createDoctorTimeOff(@PathVariable Integer id,
+                                      @RequestParam(required = false) String date_from,
+                                      @RequestParam(required = false) String date_to,
+                                      @RequestParam(required = false) String reason,
+                                      RedirectAttributes redirect) {
+        List<Integer> affectedAppointmentIds;
+        try {
+            doctorService.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+            affectedAppointmentIds = doctorTimeOffService.create(id, parseDate(date_from, "Start date"),
+                    parseDate(date_to, "End date"), reason);
+        } catch (SecurityException | ResponseStatusException exception) {
+            throw exception;
+        } catch (IllegalArgumentException | IllegalStateException exception) {
+            redirect.addFlashAttribute("errorMsg", exception.getMessage());
+            return "redirect:/admin/doctors/" + id + "/time-off";
+        } catch (Exception exception) {
+            log.error("Failed to create doctor time off for doctor {}", id, exception);
+            redirect.addFlashAttribute("errorMsg", "Could not save time off. Please try again.");
+            return "redirect:/admin/doctors/" + id + "/time-off";
+        }
+
+        int notified = 0;
+        for (Integer appointmentId : affectedAppointmentIds) {
+            try {
+                forcedRescheduleService.start(appointmentId, RescheduleReason.DOCTOR_ABSENT);
+                notified++;
+            } catch (Exception exception) {
+                log.error("Could not start forced rescheduling for one doctor time off appointment.", exception);
+            }
+        }
+        redirect.addFlashAttribute("successMsg", notified
+                + " appointments need rescheduling; the patients were notified");
+        return "redirect:/admin/doctors/" + id + "/time-off";
+    }
+
+    @PostMapping("/doctors/{id}/time-off/{timeOffId}/delete")
+    @PreAuthorize("hasAuthority('PERM_TIME_OFF_MANAGE')")
+    public String deleteDoctorTimeOff(@PathVariable Integer id, @PathVariable Integer timeOffId,
+                                      RedirectAttributes redirect) {
+        try {
+            doctorTimeOffService.delete(id, timeOffId);
+            redirect.addFlashAttribute("successMsg", "Doctor time off deleted.");
+        } catch (SecurityException | ResponseStatusException exception) {
+            throw exception;
+        } catch (Exception exception) {
+            redirect.addFlashAttribute("errorMsg",
+                    FlashMessages.userMessage(exception, log, FlashMessages.GENERIC_FALLBACK));
+        }
+        return "redirect:/admin/doctors/" + id + "/time-off";
+    }
+
+    private LocalDate parseDate(String value, String label) {
+        try {
+            if (value == null || value.isBlank()) throw new DateTimeParseException("Required", "", 0);
+            return LocalDate.parse(value.strip());
+        } catch (DateTimeParseException exception) {
+            throw new IllegalArgumentException(label + " must use YYYY-MM-DD format.");
+        }
     }
 
     @PostMapping("/doctors/{id}/schedules/create")

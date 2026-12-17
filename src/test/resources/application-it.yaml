@@ -11,5 +11,6 @@ spring:
 clinic:
   payments:
     reservation-cleanup-ms: 86400000
+    cleanup-initial-delay-ms: 31536000000
   reschedule:
     job-enabled: false

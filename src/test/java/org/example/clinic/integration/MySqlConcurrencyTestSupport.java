@@ -23,6 +23,7 @@ import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.support.EncodedResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.init.ScriptUtils;
+import org.springframework.test.context.ContextConfiguration;
 
 import javax.sql.DataSource;
 import java.io.IOException;
@@ -53,6 +54,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
+@ContextConfiguration(initializers = MySqlTestDatabaseUrlGuard.class)
 abstract class MySqlConcurrencyTestSupport {
     protected static final int FIXTURE_QUOTA = 20;
     protected static final int FIXTURE_PATIENT_COUNT = 20;

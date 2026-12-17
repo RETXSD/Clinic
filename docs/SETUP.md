@@ -80,7 +80,7 @@ https://your-public-host/api/midtrans/notifications
 
 The corresponding endpoint is `POST /api/midtrans/notifications`. It is permitted by Spring Security and excluded from CSRF checks so Midtrans can call it. The host must be reachable by the payment provider. TODO: verify the current dashboard menu names and sandbox credential issuance steps in Midtrans documentation.
 
-Payment expiry defaults to 60 minutes and is configured by `clinic.payments.expiry-minutes` or `CLINIC_PAYMENTS_EXPIRY_MINUTES`. The Midtrans Snap expiry and unpaid-order cleanup use the same value and must stay in sync. Before cancelling an unpaid order with a `PENDING` attempt, cleanup asks Midtrans for its current transaction status.
+Payment expiry defaults to 60 minutes and is configured by `clinic.payments.expiry-minutes` or `CLINIC_PAYMENTS_EXPIRY_MINUTES`. The Midtrans Snap expiry and unpaid-order cleanup use the same value and must stay in sync. Before cancelling an unpaid order with a `PENDING` attempt, cleanup asks Midtrans for its current transaction status. The cleanup job waits 60 seconds after application startup before its first run by default; configure `clinic.payments.cleanup-initial-delay-ms` to change that delay.
 
 Keep the server key private and do not commit `.env`.
 

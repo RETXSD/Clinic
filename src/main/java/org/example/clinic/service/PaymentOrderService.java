@@ -60,7 +60,8 @@ public class PaymentOrderService {
 
     public boolean isConfigured() { return midtrans.isConfigured(); }
 
-    @Scheduled(fixedDelayString = "${clinic.payments.reservation-cleanup-ms:900000}")
+    @Scheduled(fixedDelayString = "${clinic.payments.reservation-cleanup-ms:900000}",
+            initialDelayString = "${clinic.payments.cleanup-initial-delay-ms:60000}")
     @Transactional
     public void cleanupExpiredUnpaidOrders() {
         int expiryMinutes = expirySettings.minutes();

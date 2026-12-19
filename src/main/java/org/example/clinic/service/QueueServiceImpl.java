@@ -63,6 +63,11 @@ public class QueueServiceImpl implements QueueService {
     }
 
     @Override
+    public List<Queue> findByDate(LocalDate date) {
+        return queueDao.findByDate(date);
+    }
+
+    @Override
     public List<Queue> findByDoctorAndDate(Integer doctorId, LocalDate date) {
         return queueDao.findByDoctorAndDate(doctorId, date);
     }

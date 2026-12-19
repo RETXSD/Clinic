@@ -5,55 +5,49 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <meta name="description" content="Medical Records — ClinicIS"/>
   <title>Medical Records — ClinicIS</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com"/>
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous"/>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet"/>
   <th:block th:replace="~{layout/base :: headLinks}"></th:block>
   <link rel="stylesheet" th:href="@{/css/clinic.css}"/>
 </head>
 <body>
-<div class="app-layout">
-  <th:block th:insert="~{layout/base :: sidebar(${user}, 'records', ${unreadCount})}"></th:block>
-  <div class="main-content">
-    <th:block th:insert="~{layout/base :: topbar('Medical Records', ${unreadCount})}"></th:block>
-    <main class="page-content">
+<div class="app-shell"><th:block th:replace="~{layout/base :: nav(${user}, 'records', ${unreadCount})}"></th:block><main id="main" class="page">
+    <div class="stack">
       <div class="page-header">
         <div>
-          <h1><i class="las la-file-medical"></i> Medical Records</h1>
+          <h1><i class="fas fa-file-medical"></i> Medical Records</h1>
           <p>Consultation notes you have written</p>
         </div>
       </div>
 
-      <div th:if="${records.isEmpty()}" class="empty-state card" style="padding:56px">
-        <div class="empty-state-icon"><i class="las la-folder-open"></i></div>
-        <h3>No records yet</h3>
+      <div th:if="${records.isEmpty()}" class="empty-state card">
+        <div class="empty-state-symbol"><i class="fas fa-folder-open"></i></div>
+        <h2>No records yet</h2>
         <p>Records you write during consultations will appear here.</p>
       </div>
 
-      <div th:each="record : ${records}" class="card" style="margin-bottom:12px">
+      <div th:each="record : ${records}" class="card">
         <div class="card-header">
-          <div class="d-flex">
-            <div class="stat-icon blue" style="width:36px;height:36px;font-size:16px;border-radius:8px"><i class="las la-file-medical"></i></div>
+          <div class="cluster">
+            <div class="record-icon"><i class="fas fa-file-medical"></i></div>
             <div>
               <span class="card-title">Record #<span th:text="${record.id}">1</span></span>
-              <div class="text-muted" style="font-size:12px;margin-top:2px" th:text="${record.createdAt}">—</div>
+              <div class="text-muted" th:text="${record.createdAt}">—</div>
             </div>
           </div>
           <span class="badge badge-confirmed">Recorded</span>
         </div>
-        <div class="card-body grid-2">
-          <div>
-            <p class="form-label">Chief Complaint</p>
+        <div class="card-body grid grid-cols-2">
+          <div class="record-detail">
+            <p class="field-label">Chief Complaint</p>
             <p th:text="${record.complaint}">—</p>
           </div>
-          <div>
-            <p class="form-label">Diagnosis</p>
-            <p style="font-weight:600;color:var(--hd-dark)" th:text="${record.diagnosis}">—</p>
+          <div class="record-detail">
+            <p class="field-label">Diagnosis</p>
+            <p th:text="${record.diagnosis}">—</p>
           </div>
         </div>
       </div>
-    </main>
-  </div>
+    </div>
+  </main>
 </div>
 <th:block th:insert="~{layout/base :: scripts}"></th:block>
 </body>

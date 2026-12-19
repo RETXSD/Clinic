@@ -269,10 +269,10 @@ abstract class MySqlConcurrencyTestSupport {
                 java.sql.Time.valueOf(SLOT_END), FIXTURE_QUOTA);
         scheduleId = jdbc.queryForObject("SELECT id FROM doctor_schedules WHERE doctor_id=?", Integer.class, doctorId);
 
-        jdbc.update("INSERT INTO clinic_services (code, name, type, specialization, price, duration_minutes, is_active) "
-                        + "VALUES (?,?,?,?,?,?,TRUE)",
+        jdbc.update("INSERT INTO clinic_services (code, name, type, specialization, price, is_active) "
+                        + "VALUES (?,?,?,?,?,TRUE)",
                 "IT-GENERAL", "IT General Consultation", "SPECIALIST", Specialization.GENERAL.name(),
-                new java.math.BigDecimal("50.00"), 30);
+                new java.math.BigDecimal("50.00"));
         serviceId = jdbc.queryForObject("SELECT id FROM clinic_services WHERE code=?", Integer.class, "IT-GENERAL");
 
         List<Integer> insertedPatients = new ArrayList<>(FIXTURE_PATIENT_COUNT);

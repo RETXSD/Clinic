@@ -3,185 +3,96 @@
 <head>
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-  <meta name="description" content="Login to Clinic Information System — ClinicIS"/>
-  <title>Sign In — ClinicIS</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com"/>
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous"/>
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet"/>
+  <meta name="description" content="Sign in to Clinic Information System — ClinicIS"/>
+  <title>Sign in — ClinicIS</title>
   <th:block th:replace="~{layout/base :: headLinks}"></th:block>
   <link rel="stylesheet" th:href="@{/css/clinic.css}"/>
 </head>
 <body>
-<div class="split-auth-container">
-  <!-- Left Column: Clinic Profile & Stats -->
-  <div class="split-auth-left">
-    <!-- Header/Logo -->
-    <div class="split-left-header">
-      <div class="split-left-logo">
-        <div class="split-left-logo-icon"><i class="fas fa-hospital-user"></i></div>
-        <div class="split-left-logo-text">Clinic<span>IS</span></div>
+<th:block th:replace="~{layout/base :: nav(${user}, 'login', ${unreadCount})}"></th:block>
+<main id="main" class="auth-main">
+  <div class="auth-layout">
+    <aside class="auth-brand-panel" aria-label="ClinicIS information">
+      <a class="auth-brand" th:href="@{/}" aria-label="ClinicIS home">
+        <span class="auth-brand-icon"><i class="fas fa-hospital-user" aria-hidden="true"></i></span>
+        <span>Clinic<span class="auth-brand-accent">IS</span></span>
+      </a>
+      <div class="auth-brand-copy">
+        <p class="auth-eyebrow">Clinic information system</p>
+        <p class="auth-brand-title">Care today.<br/><span>Better health tomorrow.</span></p>
+        <p>Manage appointments, medical records, prescriptions, and clinic care in one secure place.</p>
       </div>
-    </div>
-
-    <!-- Body text and symbols -->
-    <div class="split-left-body">
-      <h1 class="split-left-hero">
-        Care Today.<br/>
-        <span class="highlight">Cure Tomorrow.</span><br/>
-        Health Everyday.
-      </h1>
-      <p class="split-left-desc">
-        A secure platform for managing patient appointments, electronic health records, prescriptions, and healthcare operations.
-      </p>
-
-      <!-- Roles Preview / Interactive Symbols -->
-      <div class="split-left-roles">
-        <div class="split-role-icon active" title="Patient Portal" onclick="activateRole(this, 'patient')">
-          <i class="fas fa-hospital-user"></i>
-        </div>
-        <div class="split-role-icon" title="Doctor Portal" onclick="activateRole(this, 'doctor')">
-          <i class="fas fa-user-doctor"></i>
-        </div>
-        <div class="split-role-icon" title="Receptionist Portal" onclick="activateRole(this, 'receptionist')">
-          <i class="fas fa-bell-concierge"></i>
-        </div>
-        <div class="split-role-icon" title="Admin Control" onclick="activateRole(this, 'admin')">
-          <i class="fas fa-user-shield"></i>
-        </div>
-      </div>
-    </div>
-
-    <!-- Footer Stats -->
-    <div class="split-left-footer">
-      <div class="split-stats-row">
-        <div class="split-stat-item">
-          <span class="split-stat-val">20+</span>
-          <span class="split-stat-lbl">Specialists</span>
-        </div>
-        <div class="split-stat-item">
-          <span class="split-stat-val">5k+</span>
-          <span class="split-stat-lbl">Patients</span>
-        </div>
-        <div class="split-stat-item">
-          <span class="split-stat-val">4.9★</span>
-          <span class="split-stat-lbl">Rating</span>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Right Column: Login Card -->
-  <div class="split-auth-right">
-    <div class="split-auth-card">
-      <span class="split-right-welcome">Welcome Back</span>
-      <h2 class="split-right-title">Sign In</h2>
-      <p class="split-right-subtitle">
-        Don't have an account? <a th:href="@{/register}">Create one here</a>
-      </p>
-
-      <!-- Alerts -->
-      <div class="alert alert-error" th:if="${errorMsg}">
-        <i class="fas fa-circle-exclamation"></i>
-        <span th:text="${errorMsg}"></span>
-      </div>
-      <div class="alert alert-success" th:if="${logoutMsg}">
-        <i class="fas fa-circle-check"></i>
-        <span th:text="${logoutMsg}"></span>
-      </div>
-      <div class="alert alert-success" th:if="${successMsg}">
-        <i class="fas fa-circle-check"></i>
-        <span th:text="${successMsg}"></span>
-      </div>
-
-      <!-- Login Form -->
-      <form th:action="@{/login}" method="post" id="login-form" novalidate>
-        <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
-
-        <!-- Username Input -->
-        <div class="split-form-group">
-          <label class="split-form-label" for="username">Email address or Username</label>
-          <div class="split-input-wrapper">
-            <input id="username" type="text" name="username" class="split-form-control"
-                   placeholder="email@example.com or username" required autocomplete="username"/>
-            <span class="split-input-icon"><i class="fas fa-envelope"></i></span>
-          </div>
-        </div>
-
-        <!-- Password Input -->
-        <div class="split-form-group">
-          <label class="split-form-label" for="password">Password</label>
-          <div class="split-input-wrapper">
-            <input id="password" type="password" name="password" class="split-form-control password-input"
-                   placeholder="Enter your password" required autocomplete="current-password"/>
-            <span class="split-input-icon"><i class="fas fa-lock"></i></span>
-            <button type="button" class="split-password-toggle" id="password-toggle" aria-label="Toggle password visibility">
-              <i class="fas fa-eye" id="password-toggle-icon"></i>
-            </button>
-          </div>
-        </div>
-
-        <!-- Actions: Remember Me & Forgot Password -->
-        <div class="split-form-actions">
-          <label class="split-checkbox-label">
-            <input type="checkbox" name="remember-me" class="split-checkbox-input"/>
-            Remember me
-          </label>
-          <a href="#" class="split-forgot-link">Forgot password?</a>
-        </div>
-
-        <!-- Submit Button -->
-        <button type="submit" class="split-btn-primary" id="login-btn">
-          <i class="fas fa-arrow-right-to-bracket"></i> Sign In
+      <div class="auth-role-preview" aria-label="Clinic roles">
+        <button type="button" class="auth-role active" title="Patient portal" data-role-preview="patient" aria-pressed="true">
+          <i class="fas fa-hospital-user" aria-hidden="true"></i><span class="visually-hidden">Patient portal</span>
         </button>
-      </form>
-
-      <!-- Divider line -->
-      <div class="split-divider">
-        <div class="split-divider-line"></div>
-        <div class="split-divider-text">or</div>
-        <div class="split-divider-line"></div>
+        <button type="button" class="auth-role" title="Doctor portal" data-role-preview="doctor" aria-pressed="false">
+          <i class="fas fa-user-doctor" aria-hidden="true"></i><span class="visually-hidden">Doctor portal</span>
+        </button>
+        <button type="button" class="auth-role" title="Receptionist portal" data-role-preview="receptionist" aria-pressed="false">
+          <i class="fas fa-bell-concierge" aria-hidden="true"></i><span class="visually-hidden">Receptionist portal</span>
+        </button>
+        <button type="button" class="auth-role" title="Admin control" data-role-preview="admin" aria-pressed="false">
+          <i class="fas fa-user-shield" aria-hidden="true"></i><span class="visually-hidden">Admin control</span>
+        </button>
       </div>
+    </aside>
 
-      <!-- New Account Link -->
-      <div class="split-bottom-text">
-        New to ClinicIS?
-        <a th:href="@{/register}">Create an account</a>
+    <section class="card auth-card" aria-labelledby="login-title">
+      <div class="card-body stack auth-card-body">
+        <header class="page-header auth-page-header">
+          <div>
+            <p class="auth-eyebrow">Welcome back</p>
+            <h1 id="login-title">Sign in</h1>
+            <p>Don't have an account? <a th:href="@{/register}">Create one here</a>.</p>
+          </div>
+        </header>
+
+        <div class="alert alert-danger" role="alert" th:if="${errorMsg}">
+          <i class="fas fa-circle-exclamation" aria-hidden="true"></i><span th:text="${errorMsg}"></span>
+        </div>
+        <div class="alert alert-success" role="status" th:if="${logoutMsg}">
+          <i class="fas fa-circle-check" aria-hidden="true"></i><span th:text="${logoutMsg}"></span>
+        </div>
+        <div class="alert alert-success" role="status" th:if="${successMsg}">
+          <i class="fas fa-circle-check" aria-hidden="true"></i><span th:text="${successMsg}"></span>
+        </div>
+
+        <form th:action="@{/login}" method="post" id="login-form" class="stack auth-form" novalidate>
+          <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+          <div class="field">
+            <label for="username">Email address or username</label>
+            <input id="username" type="text" name="username" class="input"
+                   placeholder="email@example.com or username" required autocomplete="username" aria-describedby="username-hint"/>
+            <span class="field-hint" id="username-hint">Use the email address or username on your clinic account.</span>
+          </div>
+          <div class="field">
+            <label for="password">Password</label>
+            <div class="auth-password-field">
+              <input id="password" type="password" name="password" class="input"
+                     placeholder="Enter your password" required autocomplete="current-password"/>
+              <button type="button" class="btn btn-ghost btn-icon-only auth-password-toggle" id="password-toggle"
+                      data-password-toggle aria-controls="password" aria-label="Show password">
+                <i class="fas fa-eye" id="password-toggle-icon" aria-hidden="true"></i>
+              </button>
+            </div>
+          </div>
+          <div class="cluster auth-form-options">
+            <label class="auth-remember" for="remember-me">
+              <input id="remember-me" type="checkbox" name="remember-me"/>
+              <span>Remember me for 3 days</span>
+            </label>
+            <a href="#" class="auth-text-link">Forgot password?</a>
+          </div>
+          <button type="submit" class="btn btn-primary btn-md auth-submit" id="login-btn">
+            <i class="fas fa-arrow-right-to-bracket" aria-hidden="true"></i> Sign in
+          </button>
+        </form>
+        <p class="auth-card-footer">New to ClinicIS? <a th:href="@{/register}">Create an account</a>.</p>
       </div>
-    </div>
+    </section>
   </div>
-</div>
-
-<script>
-  // Simple password toggle logic
-  const passwordInput = document.getElementById('password');
-  const passwordToggle = document.getElementById('password-toggle');
-  const passwordToggleIcon = document.getElementById('password-toggle-icon');
-
-  if (passwordToggle && passwordInput) {
-    passwordToggle.addEventListener('click', () => {
-      const isPassword = passwordInput.type === 'password';
-      passwordInput.type = isPassword ? 'text' : 'password';
-      passwordToggleIcon.className = isPassword ? 'fas fa-eye-slash' : 'fas fa-eye';
-    });
-  }
-
-  // Active Role highlight effect on the left column
-  function activateRole(el, roleName) {
-    document.querySelectorAll('.split-role-icon').forEach(icon => {
-      icon.classList.remove('active');
-    });
-    el.classList.add('active');
-  }
-
-  // Auto-dismiss alerts after 4s
-  document.querySelectorAll('.alert').forEach(el => {
-    setTimeout(() => {
-      el.style.transition = 'opacity .4s';
-      el.style.opacity = '0';
-      setTimeout(() => el.remove(), 400);
-    }, 4000);
-  });
-</script>
+</main>
+<th:block th:insert="~{layout/base :: scripts}"></th:block>
 </body>
 </html>
-

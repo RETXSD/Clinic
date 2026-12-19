@@ -4,6 +4,7 @@ import org.example.clinic.entity.DoctorSchedule;
 import org.example.clinic.entity.DayOfWeek;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.Collection;
 import java.util.List;
@@ -21,5 +22,6 @@ public interface DoctorScheduleDao extends GenericDao<DoctorSchedule, Integer> {
     List<Integer> lockIdsByDoctorId(Integer doctorId);
     void updateQuota(Integer scheduleId, Integer quota);
     long countUpcomingAppointments(Integer scheduleId, LocalDate fromDate);
+    boolean hasOpenRescheduleOffers(Integer scheduleId, LocalDateTime now);
     Map<DoctorWeekdayKey, LocalTime> findLatestEndByDoctorIds(Collection<Integer> doctorIds);
 }

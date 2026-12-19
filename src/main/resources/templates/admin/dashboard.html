@@ -1,111 +1,43 @@
 <!DOCTYPE html>
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
 <head>
-  <meta charset="UTF-8"/>
-  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-  <meta name="description" content="Admin Dashboard — ClinicIS"/>
+  <meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Admin Dashboard — ClinicIS</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com"/>
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous"/>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet"/>
   <th:block th:replace="~{layout/base :: headLinks}"></th:block>
   <link rel="stylesheet" th:href="@{/css/clinic.css}"/>
 </head>
 <body>
-<div class="app-layout">
-  <th:block th:insert="~{layout/base :: sidebar(${user}, 'dashboard', ${unreadCount})}"></th:block>
-  <div class="main-content">
-    <th:block th:insert="~{layout/base :: topbar('Admin Dashboard', ${unreadCount})}"></th:block>
-    <main class="page-content" id="main-content">
+<div class="app-shell">
+  <th:block th:replace="~{layout/base :: nav(${user}, 'dashboard', ${unreadCount})}"></th:block>
+  <main id="main" class="page stack">
+    <div class="alert alert-success" th:if="${successMsg}" th:text="${successMsg}"></div>
+    <header class="page-header"><div><h1>Admin dashboard</h1><p>Clinic operations at a glance.</p></div></header>
 
-      <div class="alert alert-success" th:if="${successMsg}" th:text="${successMsg}"></div>
+    <section class="grid grid-cols-4 admin-stats" aria-label="Clinic totals">
+      <article class="stat-tile"><span class="stat-tile-icon is-info"><i class="fas fa-users" aria-hidden="true"></i></span><div class="stat-tile-copy"><h2 th:text="${totalUsers}">0</h2><p>Total users</p></div></article>
+      <article class="stat-tile"><span class="stat-tile-icon is-success"><i class="fas fa-user-doctor" aria-hidden="true"></i></span><div class="stat-tile-copy"><h2 th:text="${totalDoctors}">0</h2><p>Doctors</p></div></article>
+      <article class="stat-tile"><span class="stat-tile-icon is-brand"><i class="fas fa-calendar-check" aria-hidden="true"></i></span><div class="stat-tile-copy"><h2 th:text="${totalAppointments}">0</h2><p>Appointments</p></div></article>
+      <article class="stat-tile"><span class="stat-tile-icon is-warning"><i class="fas fa-pills" aria-hidden="true"></i></span><div class="stat-tile-copy"><h2 th:text="${totalMedicines}">0</h2><p>Medicines</p></div></article>
+    </section>
 
-      <!-- Page Header -->
-      <div class="page-header">
-        <div>
-          <h1>Admin Dashboard</h1>
-          <p>System overview &amp; health at a glance</p>
-        </div>
-      </div>
+    <section class="quick-action-grid admin-shortcuts" aria-label="Administration shortcuts">
+      <a th:href="@{/admin/users}" class="quick-action-card"><span class="quick-action-icon"><i class="fas fa-users" aria-hidden="true"></i></span><span><strong>Users</strong><small>Manage accounts and roles</small></span><i class="fas fa-arrow-right" aria-hidden="true"></i></a>
+      <a th:href="@{/admin/doctors}" class="quick-action-card"><span class="quick-action-icon"><i class="fas fa-user-doctor" aria-hidden="true"></i></span><span><strong>Doctors</strong><small>Schedules and time off</small></span><i class="fas fa-arrow-right" aria-hidden="true"></i></a>
+      <a th:href="@{/admin/medicines}" class="quick-action-card"><span class="quick-action-icon"><i class="fas fa-pills" aria-hidden="true"></i></span><span><strong>Medicines</strong><small>Catalogue and stock</small></span><i class="fas fa-arrow-right" aria-hidden="true"></i></a>
+      <a th:href="@{/admin/services}" class="quick-action-card"><span class="quick-action-icon"><i class="fas fa-tags" aria-hidden="true"></i></span><span><strong>Services and prices</strong><small>Manage booking offerings</small></span><i class="fas fa-arrow-right" aria-hidden="true"></i></a>
+    </section>
 
-      <!-- Stats -->
-      <div class="stats-grid">
-        <div class="stat-card">
-          <div class="stat-icon blue"><i class="las la-users"></i></div>
-          <div class="stat-info"><h3 th:text="${totalUsers}">0</h3><p>Total Users</p></div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-icon green"><i class="las la-user-md"></i></div>
-          <div class="stat-info"><h3 th:text="${totalDoctors}">0</h3><p>Doctors</p></div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-icon red"><i class="las la-calendar-check"></i></div>
-          <div class="stat-info"><h3 th:text="${totalAppointments}">0</h3><p>Total Appointments</p></div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-icon orange"><i class="las la-pills"></i></div>
-          <div class="stat-info"><h3 th:text="${totalMedicines}">0</h3><p>Medicines</p></div>
-        </div>
-      </div>
-
-      <!-- Two-column cards -->
-      <div class="grid-2">
-
-        <!-- Low Stock -->
-        <div class="card">
-          <div class="card-header">
-            <span class="card-title"><i class="las la-exclamation-triangle"></i> Low Stock Medicines</span>
-            <a th:href="@{/admin/medicines}" class="btn btn-outline btn-sm">Manage Stock</a>
-          </div>
-          <div th:if="${lowStockMedicines.isEmpty()}" class="empty-state" style="padding:36px 20px">
-            <div class="empty-state-icon"><i class="las la-check-circle" style="color:var(--hd-green)"></i></div>
-            <h3>All stock sufficient</h3>
-            <p>No medicines below threshold.</p>
-          </div>
-          <div th:if="${!lowStockMedicines.isEmpty()}" class="table-wrapper">
-            <table>
-              <thead><tr><th>Medicine</th><th>Stock</th></tr></thead>
-              <tbody>
-                <tr th:each="m : ${lowStockMedicines}">
-                  <td th:text="${m.name}">—</td>
-                  <td>
-                    <span class="badge badge-cancelled" th:text="${m.stock}">0</span>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        <!-- Pending Appointments -->
-        <div class="card">
-          <div class="card-header">
-            <span class="card-title"><i class="las la-hourglass-half"></i> Pending Appointments</span>
-            <span class="badge badge-pending" th:text="${pendingAppointments.size()}">0</span>
-          </div>
-          <div th:if="${pendingAppointments.isEmpty()}" class="empty-state" style="padding:36px 20px">
-            <div class="empty-state-icon"><i class="las la-glass-cheers" style="color:var(--hd-yellow)"></i></div>
-            <h3>All clear!</h3>
-            <p>No pending appointments.</p>
-          </div>
-          <div th:if="${!pendingAppointments.isEmpty()}" class="table-wrapper">
-            <table>
-              <thead><tr><th>Patient</th><th>Date</th><th>Type</th></tr></thead>
-              <tbody>
-                <tr th:each="a, i : ${pendingAppointments}" th:if="${i.index < 5}">
-                  <td th:text="${a.patientName ?: '#' + a.patientId}">—</td>
-                  <td th:text="${a.date}">—</td>
-                  <td><span class="badge badge-waiting" th:text="${a.type}">—</span></td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-      </div><!-- /grid-2 -->
-
-    </main>
-  </div>
+    <div class="grid grid-cols-2 dashboard-panels">
+      <section class="card"><div class="card-header"><h2 class="card-title">Low stock medicines</h2><a th:href="@{/admin/medicines}" class="btn btn-secondary btn-sm">Manage stock</a></div>
+        <div th:if="${lowStockMedicines.isEmpty()}" class="empty-state"><span class="empty-state-symbol"><i class="fas fa-circle-check" aria-hidden="true"></i></span><h3>Stock levels look good</h3><p>No medicines are below the threshold.</p></div>
+        <div th:if="${!lowStockMedicines.isEmpty()}" class="table-wrap"><table class="table"><thead><tr><th>Medicine</th><th class="numeric">Stock</th></tr></thead><tbody><tr th:each="m : ${lowStockMedicines}"><td th:text="${m.name}">Medicine</td><td class="numeric" th:text="${m.stock}">0</td></tr></tbody></table></div>
+      </section>
+      <section class="card"><div class="card-header"><h2 class="card-title">Pending appointments</h2><span class="badge badge-pending" th:text="${pendingAppointments.size()}">0</span></div>
+        <div th:if="${pendingAppointments.isEmpty()}" class="empty-state"><span class="empty-state-symbol"><i class="fas fa-calendar-check" aria-hidden="true"></i></span><h3>No pending appointments</h3><p>New appointments needing follow-up will appear here.</p></div>
+        <div th:if="${!pendingAppointments.isEmpty()}" class="table-wrap"><table class="table table--cards"><thead><tr><th>Patient</th><th>Date</th><th>Service</th></tr></thead><tbody><tr th:each="a, i : ${pendingAppointments}" th:if="${i.index < 5}"><td data-label="Patient" th:text="${a.patientName ?: '#' + a.patientId}">Patient</td><td data-label="Date" class="numeric" th:text="${a.date}">Date</td><td data-label="Service" th:text="${a.serviceNameSnapshot ?: a.type}">Service</td></tr></tbody></table></div>
+      </section>
+    </div>
+  </main>
 </div>
 <th:block th:insert="~{layout/base :: scripts}"></th:block>
 </body>

@@ -14,7 +14,7 @@ class RolePermissionsTest {
         assertThat(RolePermissions.forRole(Role.ADMIN)).containsExactlyInAnyOrder(
                 Permission.USER_MANAGE, Permission.DOCTOR_MANAGE, Permission.SCHEDULE_MANAGE,
                 Permission.TIME_OFF_MANAGE, Permission.MEDICINE_MANAGE, Permission.SERVICE_MANAGE, Permission.SERVICE_PRICE_EDIT,
-                Permission.PROFILE_EDIT_OWN);
+                Permission.PROFILE_EDIT_OWN, Permission.PAYMENT_AUDIT_VIEW);
         assertThat(RolePermissions.forRole(Role.RECEPTIONIST)).containsExactlyInAnyOrder(
                 Permission.APPOINTMENT_CANCEL_ANY, Permission.QUEUE_MANAGE, Permission.PRESCRIPTION_PROCESS,
                 Permission.TRANSACTION_VIEW, Permission.REFUND_PROCESS, Permission.PROFILE_EDIT_OWN);

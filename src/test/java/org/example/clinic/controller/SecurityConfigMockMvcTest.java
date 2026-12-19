@@ -7,8 +7,15 @@ import org.example.clinic.security.AccessPolicy;
 import org.example.clinic.security.ClinicPrincipal;
 import org.example.clinic.entity.Appointment;
 import org.example.clinic.entity.AppointmentStatus;
+import org.example.clinic.entity.CommerceOrderStatus;
 import org.example.clinic.entity.Doctor;
+import org.example.clinic.entity.PaymentAttempt;
+import org.example.clinic.entity.PaymentAttemptStatus;
 import org.example.clinic.entity.PaymentOrder;
+import org.example.clinic.entity.Prescription;
+import org.example.clinic.entity.PrescriptionStatus;
+import org.example.clinic.entity.Queue;
+import org.example.clinic.entity.QueueStatus;
 import org.example.clinic.entity.Role;
 import org.example.clinic.entity.Specialization;
 import org.example.clinic.entity.User;
@@ -129,6 +136,8 @@ class SecurityConfigMockMvcTest {
     @MockBean
     private PaymentOrderService paymentOrderService;
     @MockBean
+    private org.example.clinic.service.PaymentCallbackAuditService paymentCallbackAuditService;
+    @MockBean
     private AppointmentBookingService appointmentBookingService;
     @MockBean
     private BookableSlotService bookableSlotService;
@@ -188,6 +197,81 @@ class SecurityConfigMockMvcTest {
                         .with(user("receptionist@example.com").roles("RECEPTIONIST")))
                 .andExpect(status().isOk())
                 .andExpect(model().attribute("queryDate", CLINIC_TODAY));
+    }
+
+    @org.junit.jupiter.api.Test
+    void queueDefaultsToAllDoctorsForClinicTodayAndLinksToEachDoctor() throws Exception {
+        Queue first = Queue.builder().id(1).doctorId(20).doctorName("Dr. Alpha").patientName("First patient")
+                .queueNumber(1).status(QueueStatus.WAITING).build();
+        Queue second = Queue.builder().id(2).doctorId(21).doctorName("Dr. Beta").patientName("Second patient")
+                .queueNumber(1).status(QueueStatus.CALLED).build();
+        when(queueService.findByDate(CLINIC_TODAY)).thenReturn(List.of(first, second));
+
+        var result = mockMvc.perform(get("/receptionist/queue")
+                        .with(user("receptionist@example.com").roles("RECEPTIONIST")))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute("queryDate", CLINIC_TODAY))
+                .andExpect(model().attribute("queueList", List.of(first, second)))
+                .andReturn();
+        assertThat(result.getResponse().getContentAsString())
+                .contains("All doctors", "Dr. Alpha", "Dr. Beta", "First patient", "Second patient",
+                        "/receptionist/queue?doctorId=20&amp;date=" + CLINIC_TODAY,
+                        "/receptionist/queue?doctorId=21&amp;date=" + CLINIC_TODAY,
+                        "name=\"_csrf\"");
+        verify(queueService, never()).findByDoctorAndDate(any(), any());
+    }
+
+    @org.junit.jupiter.api.Test
+    void queueAcceptsAnEmptyDoctorFilterForAnotherDate() throws Exception {
+        LocalDate chosen = CLINIC_TODAY.minusDays(2);
+        mockMvc.perform(get("/receptionist/queue").param("doctorId", "").param("date", chosen.toString())
+                        .with(user("receptionist@example.com").roles("RECEPTIONIST")))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute("queryDate", chosen))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("No patients are queued for this date.")));
+        verify(queueService).findByDate(chosen);
+    }
+
+    @org.junit.jupiter.api.Test
+    void queueFiltersByTheSelectedDoctorAndDate() throws Exception {
+        LocalDate chosen = CLINIC_TODAY.minusDays(1);
+        when(doctorService.findAll()).thenReturn(List.of(Doctor.builder().id(20).name("Dr. Alpha").build()));
+        Queue entry = Queue.builder().id(3).doctorId(20).doctorName("Dr. Alpha").patientName("Test patient")
+                .queueNumber(1).status(QueueStatus.DONE).build();
+        when(queueService.findByDoctorAndDate(20, chosen)).thenReturn(List.of(entry));
+
+        var result = mockMvc.perform(get("/receptionist/queue").param("doctorId", "20").param("date", chosen.toString())
+                        .with(user("receptionist@example.com").roles("RECEPTIONIST")))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute("selectedDoctorId", 20))
+                .andExpect(model().attribute("queueList", List.of(entry)))
+                .andReturn();
+        assertThat(result.getResponse().getContentAsString())
+                .contains("Test patient", "Dr. Alpha (inactive)", "/receptionist/queue?date=" + chosen);
+        verify(queueService, never()).findByDate(any());
+    }
+
+    @org.junit.jupiter.api.Test
+    void queueActionsKeepTheSelectedFilters() throws Exception {
+        var receptionist = clinicPrincipal("receptionist@example.com", 2, Role.RECEPTIONIST);
+        mockMvc.perform(post("/receptionist/queue/3/call").with(user(receptionist)).with(csrf())
+                        .param("doctorId", "20").param("date", "2026-12-12"))
+                .andExpect(redirectedUrl("/receptionist/queue?doctorId=20&date=2026-12-12"));
+        mockMvc.perform(post("/receptionist/queue/3/done").with(user(receptionist)).with(csrf())
+                        .param("date", "2026-12-12"))
+                .andExpect(redirectedUrl("/receptionist/queue?date=2026-12-12"));
+        verify(queueService).callNext(3);
+        verify(queueService).markDone(3);
+    }
+
+    @org.junit.jupiter.api.Test
+    void queueRejectsInvalidDateAndUnknownDoctor() throws Exception {
+        mockMvc.perform(get("/receptionist/queue").param("date", "2026-02-31")
+                        .with(user("receptionist@example.com").roles("RECEPTIONIST")))
+                .andExpect(status().isBadRequest()).andExpect(view().name("error/400"));
+        mockMvc.perform(get("/receptionist/queue").param("doctorId", "999")
+                        .with(user("receptionist@example.com").roles("RECEPTIONIST")))
+                .andExpect(status().isNotFound()).andExpect(view().name("error/404"));
     }
 
     @org.junit.jupiter.api.Test
@@ -297,8 +381,8 @@ class SecurityConfigMockMvcTest {
 
     @org.junit.jupiter.api.Test
     void midtransNotificationPostIsNotRejectedByCsrf() throws Exception {
-        doThrow(new SecurityException("invalid signature"))
-                .when(paymentOrderService).handleNotification(any(PaymentOrderService.MidtransNotification.class));
+        when(paymentOrderService.handleNotification(any(PaymentOrderService.MidtransNotification.class)))
+                .thenThrow(new SecurityException("invalid signature"));
 
         mockMvc.perform(post("/api/midtrans/notifications")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -358,6 +442,47 @@ class SecurityConfigMockMvcTest {
                         .with(csrf()))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(flash().attribute("errorMsg", "This appointment can no longer be cancelled."));
+    }
+
+    @org.junit.jupiter.api.Test
+    void cashButtonIsShownForUnpaidPrescriptionInvoices() throws Exception {
+        when(medicalRecordService.findPrescriptionsByStatus(PrescriptionStatus.READY_FOR_PAYMENT))
+                .thenReturn(List.of(
+                        Prescription.builder().id(42).medicalRecordId(5).status(PrescriptionStatus.READY_FOR_PAYMENT).build(),
+                        Prescription.builder().id(43).medicalRecordId(6).status(PrescriptionStatus.READY_FOR_PAYMENT).build(),
+                        Prescription.builder().id(44).medicalRecordId(7).status(PrescriptionStatus.READY_FOR_PAYMENT).build()));
+        when(paymentOrderService.findPrescriptionOrder(42)).thenReturn(Optional.of(PaymentOrder.builder()
+                .status(CommerceOrderStatus.UNPAID).orderCode("UNPAID-42")
+                .totalAmount(new java.math.BigDecimal("12500")).build()));
+        when(paymentOrderService.findPrescriptionOrder(43)).thenReturn(Optional.of(PaymentOrder.builder()
+                .status(CommerceOrderStatus.PAID).orderCode("PAID-43")
+                .totalAmount(new java.math.BigDecimal("5000")).build()));
+        when(paymentOrderService.findPrescriptionOrder(44)).thenReturn(Optional.of(PaymentOrder.builder()
+                .status(CommerceOrderStatus.UNPAID).orderCode("UNPAID-44")
+                .latestAttempt(PaymentAttempt.builder().status(PaymentAttemptStatus.PENDING).build())
+                .totalAmount(new java.math.BigDecimal("5000")).build()));
+
+        var response = mockMvc.perform(get("/receptionist/prescriptions")
+                        .with(user("receptionist@example.com").roles("RECEPTIONIST")))
+                .andExpect(status().isOk())
+                .andReturn().getResponse();
+        assertThat(response.getContentAsString())
+                .contains("/receptionist/prescriptions/42/cash", "Done with cash", "Rp 12,500 in cash", "name=\"_csrf\"")
+                .contains("Check the online payment status before accepting cash.")
+                .doesNotContain("/receptionist/prescriptions/43/cash", "/receptionist/prescriptions/44/cash");
+    }
+
+    @org.junit.jupiter.api.Test
+    void receptionistCompletesCashWithCsrfAndReceivesConfirmation() throws Exception {
+        var receptionist = clinicPrincipal("receptionist@example.com", 2, Role.RECEPTIONIST);
+        mockMvc.perform(post("/receptionist/prescriptions/42/cash").with(user(receptionist)))
+                .andExpect(status().isForbidden());
+        verify(paymentOrderService, never()).completePrescriptionWithCash(any(), any());
+
+        mockMvc.perform(post("/receptionist/prescriptions/42/cash").with(user(receptionist)).with(csrf()))
+                .andExpect(redirectedUrl("/receptionist/prescriptions"))
+                .andExpect(flash().attribute("successMsg", "Cash payment recorded and prescription marked as handed over."));
+        verify(paymentOrderService).completePrescriptionWithCash(42, 2);
     }
 
     @org.junit.jupiter.api.Test

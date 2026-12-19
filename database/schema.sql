@@ -377,6 +377,20 @@ CREATE TABLE payment_attempts (
                                   CONSTRAINT fk_payment_attempt_order FOREIGN KEY (order_id) REFERENCES payment_orders(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
+CREATE TABLE payment_callbacks (
+    id                  INT NOT NULL AUTO_INCREMENT,
+    received_at         DATETIME NOT NULL,
+    gateway_order_id    VARCHAR(64) NULL,
+    transaction_status  VARCHAR(30) NULL,
+    status_code         VARCHAR(10) NULL,
+    signature_valid     TINYINT(1) NOT NULL,
+    outcome             VARCHAR(30) NOT NULL,
+    remote_addr         VARCHAR(45) NULL,
+    PRIMARY KEY (id),
+    KEY idx_payment_callbacks_order (gateway_order_id),
+    KEY idx_payment_callbacks_received (received_at)
+) ENGINE=InnoDB;
+
 -- ============================================
 --  11. NOTIFICATIONS
 --      In-app notification feed.

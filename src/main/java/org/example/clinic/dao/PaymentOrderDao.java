@@ -24,8 +24,10 @@ public interface PaymentOrderDao {
     boolean isOrderOlderThan(Integer orderId, int minutes);
     boolean isLatestAttemptOlderThan(Integer orderId, int minutes);
     Optional<PaymentOrder> findByReference(String type, Integer referenceId);
+    Optional<PaymentOrder> lockByReference(String type, Integer referenceId);
     List<PaymentOrderItem> findItems(Integer orderId);
     Optional<PaymentAttempt> findLatestAttempt(Integer orderId);
+    boolean hasUnresolvedPaymentAttempt(Integer orderId);
     Optional<PaymentAttempt> findAttemptByGatewayOrderId(String gatewayOrderId);
     void updateAttemptStatus(Integer attemptId, PaymentAttemptStatus status, String transactionId,
                              String paymentType, BigDecimal grossAmount, boolean paid);

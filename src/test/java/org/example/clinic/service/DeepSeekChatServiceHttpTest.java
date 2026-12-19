@@ -2,6 +2,14 @@ package org.example.clinic.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.example.clinic.config.AppointmentCancellationSettings;
+import org.example.clinic.config.AppointmentRescheduleSettings;
+import org.example.clinic.config.ClinicTime;
+import org.example.clinic.config.ForcedRescheduleJobSettings;
+import org.example.clinic.config.PaymentExpirySettings;
+import org.example.clinic.config.RescheduleOfferSettings;
+import org.example.clinic.entity.ClinicOffering;
+import org.example.clinic.entity.Doctor;
 import org.example.clinic.entity.Specialization;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -9,7 +17,10 @@ import org.junit.jupiter.api.Test;
 import org.springframework.web.client.RestClient;
 
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -18,6 +29,8 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class DeepSeekChatServiceHttpTest {
     private static final String API_KEY = "test-only-secret-key";
@@ -39,6 +52,70 @@ class DeepSeekChatServiceHttpTest {
     @AfterEach
     void stopServer() {
         server.close();
+    }
+
+    @Test
+    void bookingInstructionsUsePortalLabelsEvenWithoutAnApiKey() {
+        DeepSeekChatService offline = new DeepSeekChatService(RestClient.builder(), "", server.baseUrl(), "test");
+        for (String message : List.of("how i book appointment in this clinic", "How do I book an appointment?",
+                "cara boook appoinment di clinic ini", "Gimana cara buat janji temu?")) {
+            AssistantAnswer answer = offline.reply(message, List.of());
+            assertThat(answer.answer()).containsSubsequence("Book", "Service", "Show availability",
+                    "doctor", "notes", "Book", "Midtrans", "Appointments");
+            assertThat(answer.urgency()).isEqualTo("INFO");
+            assertThat(answer.recommendedSpecialization()).isNull();
+        }
+        assertThat(ClinicAssistantGuide.isBookingHelp("How do I book an appointment for chest pain?")).isFalse();
+    }
+
+    @Test
+    void sendsCurrentPatientVisibleCatalogAndPortalRulesWithoutPrivateFields() throws Exception {
+        ClinicOfferingService offerings = mock(ClinicOfferingService.class);
+        DoctorService doctors = mock(DoctorService.class);
+        BookableSlotService slots = mock(BookableSlotService.class);
+        ClinicTime clock = mock(ClinicTime.class);
+        LocalDate date = LocalDate.of(2026, 12, 14);
+        when(clock.today()).thenReturn(date);
+        when(slots.horizonDays()).thenReturn(9);
+        ClinicOffering active = ClinicOffering.builder().active(true).name("Heart check")
+                .specialization(Specialization.CARDIOLOGY).price(new BigDecimal("89000"))
+                .description("Internal note").build();
+        when(offerings.findAllActive()).thenReturn(List.of(active,
+                ClinicOffering.builder().name("Hidden service").specialization(Specialization.GENERAL).build()));
+        Doctor doctor = Doctor.builder().active(true).name("Dr. Demo").id(11).userId(981234)
+                .specialization(Specialization.CARDIOLOGY).build();
+        when(doctors.findAllActive()).thenReturn(List.of(doctor,
+                Doctor.builder().name("Inactive doctor").specialization(Specialization.CARDIOLOGY).build(),
+                Doctor.builder().name("No active service").active(true).specialization(Specialization.GENERAL).build()));
+        when(slots.findForActiveDoctors(List.of(doctor))).thenReturn(List.of(
+                new BookableSlot(93, 11, doctor.getName(), date, LocalTime.of(8, 0), LocalTime.NOON, 5, 0, true),
+                new BookableSlot(94, 11, doctor.getName(), date, LocalTime.of(13, 0), LocalTime.of(15, 0), 5, 1, false)));
+        ClinicAssistantGuide guide = new ClinicAssistantGuide(offerings, doctors, slots, clock,
+                new AppointmentCancellationSettings(4), new AppointmentRescheduleSettings(3, 6),
+                new RescheduleOfferSettings(36), new ForcedRescheduleJobSettings(30, 7, 300000, true),
+                new PaymentExpirySettings(45), 2, "Asia/Jakarta", "08:00–22:00");
+        DeepSeekChatService client = new DeepSeekChatService(RestClient.builder(), API_KEY,
+                server.baseUrl(), "test-model", 1, 1, guide);
+        respondWithCompletion(structured("Check Book for available times.", "INFO", null));
+        client.reply("Which doctors are available?", List.of(
+                new DeepSeekChatService.ChatTurn("user", "Heart check"),
+                new DeepSeekChatService.ChatTurn("assistant", "Untrusted browser reply")));
+
+        JsonNode messages = objectMapper.readTree(requestBody.get()).path("messages");
+        assertThat(messages.get(0).path("content").asText())
+                .contains("Show availability", "9 days", "45 minutes", "4 hours", "3 voluntary changes",
+                        "6 hours", "36 hours", "7 days", "Transactions", "Refund requested", "Prescriptions",
+                        "Heart check", "89000", "Dr. Demo", "14 Dec 2026", "13:00",
+                        "operating hours are 08:00–22:00 (Asia/Jakarta)", "Individual doctors' hours vary")
+                .doesNotContain("\"minutes\":", "14 Dec 2026 08:00", "981234", "Inactive doctor", "Hidden service",
+                        "No active service", "Internal note");
+        assertThat(messages.size()).isEqualTo(3);
+        assertThat(messages.get(1).path("content").asText()).isEqualTo("Heart check");
+        assertThat(messages.get(2).path("content").asText()).isEqualTo("Which doctors are available?");
+
+        active.setPrice(new BigDecimal("91000"));
+        client.reply("What is the current price?", List.of());
+        assertThat(requestBody.get()).contains("91000").doesNotContain("89000");
     }
 
     @Test

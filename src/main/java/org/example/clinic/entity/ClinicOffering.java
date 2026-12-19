@@ -19,7 +19,6 @@ public class ClinicOffering {
     private Specialization specialization;
     private String description;
     private BigDecimal price;
-    private Integer durationMinutes;
     private boolean active;
 
     public String getTypeLabel() {

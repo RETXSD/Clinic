@@ -1,5 +1,6 @@
 package org.example.clinic.controller;
 
+import jakarta.servlet.http.Cookie;
 import org.example.clinic.config.SecurityConfig;
 import org.example.clinic.security.AccessDeniedAuditLogger;
 import org.example.clinic.security.ClinicPrincipal;
@@ -12,7 +13,10 @@ import org.example.clinic.service.LoginAttemptService;
 import org.example.clinic.service.UserService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.env.Environment;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.mock.mockito.MockBean;
@@ -21,6 +25,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpSession;
+import org.springframework.security.authentication.RememberMeAuthenticationToken;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -32,21 +37,32 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Locale;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.security.test.web.servlet.response.SecurityMockMvcResultMatchers.authenticated;
+import static org.springframework.security.test.web.servlet.response.SecurityMockMvcResultMatchers.unauthenticated;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.cookie;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.model;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.view;
 
-@WebMvcTest(controllers = {AuthController.class, PatientChatController.class})
+@WebMvcTest(controllers = {AuthController.class, PatientChatController.class},
+        properties = {
+                "server.servlet.session.timeout=30m",
+                "server.servlet.session.cookie.same-site=Lax",
+                "server.servlet.session.cookie.http-only=true",
+                "server.servlet.session.cookie.secure=true"
+        })
 @Import({SecurityConfig.class, LoginAttemptService.class, LoginAttemptEventListener.class,
         ChatRateLimitService.class, PatientChatExceptionHandler.class, AccessDeniedAuditLogger.class,
         AbuseProtectionMockMvcTest.ClockConfig.class})
@@ -63,6 +79,8 @@ class AbuseProtectionMockMvcTest {
     private PasswordEncoder passwordEncoder;
     @Autowired
     private LoginAttemptService loginAttemptService;
+    @Autowired
+    private Environment environment;
 
     @MockBean
     private ClinicUserDetailsService clinicUserDetailsService;
@@ -109,6 +127,12 @@ class AbuseProtectionMockMvcTest {
         MvcResult successfulLogin = postLogin(EMAIL, PASSWORD, CLIENT_IP);
         assertThat(successfulLogin.getResponse().getRedirectedUrl())
                 .isEqualTo("/patient/dashboard");
+        // MockMvc does not run the servlet container's session-cookie serializer. Verify the
+        // configured attributes here; the embedded container applies them to the real cookie.
+        assertThat(environment.getProperty("server.servlet.session.timeout")).isEqualTo("30m");
+        assertThat(environment.getProperty("server.servlet.session.cookie.http-only", Boolean.class)).isTrue();
+        assertThat(environment.getProperty("server.servlet.session.cookie.secure", Boolean.class)).isTrue();
+        assertThat(environment.getProperty("server.servlet.session.cookie.same-site")).isEqualTo("Lax");
         MockHttpSession session = (MockHttpSession) successfulLogin.getRequest().getSession(false);
         SecurityContext securityContext = (SecurityContext) session.getAttribute(
                 HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY);
@@ -117,6 +141,81 @@ class AbuseProtectionMockMvcTest {
 
         for (int i = 0; i < 4; i++) postLogin(EMAIL, "wrong-password", CLIENT_IP);
         assertThat(loginAttemptService.isLocked(EMAIL, CLIENT_IP)).isFalse();
+    }
+
+    @Test
+    void logoutRemovesRememberMeCookie() throws Exception {
+        Cookie remembered = rememberLogin();
+        mockMvc.perform(post("/logout").cookie(remembered).with(csrf()))
+                .andExpect(redirectedUrl("/login?logout=true"))
+                .andExpect(cookie().maxAge("remember-me", 0))
+                .andExpect(unauthenticated());
+    }
+
+    @Test
+    void changingPasswordInvalidatesPreviousRememberMeCookie() throws Exception {
+        Cookie remembered = rememberLogin();
+        String changed = passwordEncoder.encode("new-test-password");
+        when(clinicUserDetailsService.loadUserByUsername(EMAIL)).thenReturn(new ClinicPrincipal(
+                44, EMAIL, changed, List.of(new SimpleGrantedAuthority("ROLE_PATIENT"))));
+        mockMvc.perform(get("/login").cookie(remembered))
+                .andExpect(unauthenticated())
+                .andExpect(view().name("auth/login"))
+                .andExpect(cookie().maxAge("remember-me", 0));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"PATIENT", "DOCTOR", "ADMIN", "RECEPTIONIST"})
+    void reopeningWithOnlyTheRememberMeCookieRestoresTheCorrectDashboard(String role) throws Exception {
+        String hash = passwordEncoder.encode(PASSWORD);
+        when(clinicUserDetailsService.loadUserByUsername(EMAIL)).thenAnswer(invocation ->
+                new ClinicPrincipal(44, EMAIL, hash, List.of(new SimpleGrantedAuthority("ROLE_" + role))));
+        Cookie remembered = rememberLogin();
+        String dashboard = "/" + role.toLowerCase(Locale.ROOT) + "/dashboard";
+        for (String path : List.of("/", "/login")) {
+            mockMvc.perform(get(path).cookie(remembered))
+                    .andExpect(redirectedUrl(dashboard))
+                    .andExpect(authenticated().withAuthentication(authentication -> {
+                        assertThat(authentication).isInstanceOf(RememberMeAuthenticationToken.class);
+                        ClinicPrincipal principal = (ClinicPrincipal) authentication.getPrincipal();
+                        assertThat(principal.getId()).isEqualTo(44);
+                        assertThat(principal.getPassword()).isNull();
+                    }));
+        }
+    }
+
+    private Cookie rememberLogin() throws Exception {
+        return mockMvc.perform(post("/login").with(csrf())
+                        .param("username", EMAIL).param("password", PASSWORD).param("remember-me", "on"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(cookie().maxAge("remember-me", 259200))
+                .andExpect(cookie().httpOnly("remember-me", true))
+                .andReturn().getResponse().getCookie("remember-me");
+    }
+
+    @Test
+    void securityHeadersArePresentOnLoginAndSecureRequests() throws Exception {
+        mockMvc.perform(get("/register"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("X-Frame-Options", "DENY"))
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+                .andExpect(header().string("Referrer-Policy", "strict-origin-when-cross-origin"))
+                .andExpect(header().string("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()"));
+
+        mockMvc.perform(get("/error/403"))
+                .andExpect(status().isOk())
+                .andExpect(view().name("error/403"));
+
+        mockMvc.perform(get("/login"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("X-Frame-Options", "DENY"))
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+                .andExpect(header().string("Referrer-Policy", "strict-origin-when-cross-origin"))
+                .andExpect(header().string("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()"));
+
+        mockMvc.perform(get("/login").secure(true))
+                .andExpect(header().string("Strict-Transport-Security",
+                        "max-age=31536000 ; includeSubDomains"));
     }
 
     @Test

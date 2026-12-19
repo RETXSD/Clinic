@@ -33,6 +33,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.Import;
+import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -57,7 +58,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.view;
 
-@WebMvcTest(PatientController.class)
+@WebMvcTest(controllers = PatientController.class, properties = "clinic.operating-hours=08:00–22:00")
 @AutoConfigureMockMvc
 @Import({SecurityConfig.class, GlobalExceptionHandler.class, AccessDeniedAuditLogger.class, AccessPolicy.class})
 @WithMockUser(username = "patient@example.com", authorities = {"ROLE_PATIENT", "PERM_APPOINTMENT_BOOK"})
@@ -94,10 +95,32 @@ class PatientBookingMockMvcTest {
     }
 
     @Test
+    void assistantKeepsItsTranscriptScopeWithinOneLoginOnly() throws Exception {
+        MockHttpSession session = new MockHttpSession();
+        var result = mockMvc.perform(get("/patient/assistant").session(session))
+                .andExpect(status().isOk())
+                .andExpect(view().name("patient/assistant"))
+                .andReturn();
+        String scope = (String) result.getModelAndView().getModel().get("chatScope");
+        assertThat(scope).isNotBlank().isNotEqualTo(session.getId());
+        assertThat(result.getResponse().getContentAsString())
+                .contains("data-chat-scope=\"" + scope + "\"", "How do I book an appointment?", "Booking help only");
+
+        var returning = mockMvc.perform(get("/patient/assistant").session(session)).andReturn();
+        assertThat(returning.getModelAndView().getModel().get("chatScope")).isEqualTo(scope);
+        when(deepSeekChatService.isConfigured()).thenReturn(true);
+        var fresh = mockMvc.perform(get("/patient/assistant").session(new MockHttpSession())).andReturn();
+        assertThat(fresh.getModelAndView().getModel().get("chatScope")).isNotNull().isNotEqualTo(scope);
+        assertThat(fresh.getResponse().getContentAsString())
+                .contains("What services and prices are available?", "How do I reschedule my visit?");
+    }
+
+    @Test
     void getWithoutOfferingShowsChooseServiceHintAndNoSlots() throws Exception {
         mockMvc.perform(get("/patient/appointments/book"))
                 .andExpect(status().isOk())
                 .andExpect(view().name("patient/book-appointment"))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Clinic hours 08:00–22:00")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("Choose a service to see available times.")))
                 .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("name=\"slot\""))));
     }
@@ -116,6 +139,7 @@ class PatientBookingMockMvcTest {
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("10:00–11:00")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("3 of 10 left")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("Dr. Example")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("General consultation · GENERAL · Rp 125</option>")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("22|2026-12-15")));
 
         verify(bookableSlotService).findBookable(Specialization.GENERAL);
@@ -195,6 +219,6 @@ class PatientBookingMockMvcTest {
     private ClinicOffering offering() {
         return ClinicOffering.builder().id(OFFERING_ID).name("General consultation")
                 .type(AppointmentType.SPECIALIST).specialization(Specialization.GENERAL)
-                .price(new BigDecimal("125.00")).durationMinutes(60).active(true).build();
+                .price(new BigDecimal("125.00")).active(true).build();
     }
 }

@@ -1,32 +1,73 @@
 <!DOCTYPE html>
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
-<head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><title>Prescriptions — ClinicIS</title><th:block th:replace="~{layout/base :: headLinks}"></th:block><link rel="stylesheet" th:href="@{/css/clinic.css}"/></head>
-<body><div class="app-layout">
-  <th:block th:insert="~{layout/base :: sidebar(${user}, 'prescriptions', ${unreadCount})}"></th:block>
-  <div class="main-content"><th:block th:insert="~{layout/base :: topbar('Prescriptions', ${unreadCount})}"></th:block>
-    <main class="page-content">
-      <div class="page-header"><div><h1><i class="las la-prescription"></i> My prescriptions</h1><p>Prescription details and medicine pickup status.</p></div></div>
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Prescriptions — ClinicIS</title>
+  <th:block th:replace="~{layout/base :: headLinks}"></th:block>
+  <link rel="stylesheet" th:href="@{/css/clinic.css}"/>
+</head>
+<body>
+<div class="app-shell">
+  <th:block th:replace="~{layout/base :: nav(${user}, 'prescriptions', ${unreadCount})}"></th:block>
+  <main id="main" class="page">
+    <div class="stack">
+      <th:block th:replace="~{patient/fragments/sandbox-payment-notice :: notice}"></th:block>
+      <header class="page-header">
+        <div><h1>My prescriptions</h1><p>Prescription details and medicine pickup status.</p></div>
+      </header>
+
       <div class="card">
-        <div th:if="${prescriptions.isEmpty()}" class="empty-state" style="padding:48px"><div class="empty-state-icon"><i class="las la-prescription"></i></div><h3>No prescriptions yet</h3><p>Your doctor can add medicine after your consultation.</p></div>
-        <div th:if="${!prescriptions.isEmpty()}" class="table-wrapper"><table>
-          <thead><tr><th>Date</th><th>Diagnosis</th><th>Medicine and directions</th><th>Status</th><th>Payment</th></tr></thead>
-          <tbody><tr th:each="p : ${prescriptions}">
-            <td th:text="${p.medicalRecord.createdAt}">—</td>
-            <td th:text="${p.medicalRecord.diagnosis}">—</td>
-            <td><div th:each="item : ${p.items}" style="margin-bottom:6px"><strong th:text="${item.medicineName ?: 'Medicine #' + item.medicineId}">Medicine</strong><br/><span th:text="${item.quantity + ' ' + item.medicineUnit + ' · ' + item.dosageInstructions}">—</span></div></td>
-            <td><span class="badge" th:text="${p.status}" th:classappend="${p.status.name() == 'READY_FOR_PICKUP' or p.status.name() == 'DISPENSED'} ? ' badge-confirmed' : ' badge-waiting'">—</span></td>
-            <td>
-              <span th:if="${p.paymentOrder == null}" class="text-muted">The pharmacy is reviewing the prescription</span>
-              <span th:if="${p.paymentOrder != null}" th:text="${p.paymentOrder.status}">—</span>
-              <span th:if="${p.paymentOrder != null}" th:text="' · Rp ' + ${#numbers.formatDecimal(p.paymentOrder.totalAmount,1,'COMMA',0,'POINT')}">—</span>
-              <div th:if="${p.paymentOrder != null and p.paymentOrder.status.name() == 'UNPAID'}" style="display:flex;gap:6px;margin-top:8px">
-                <form th:action="@{/patient/payments/{id}/checkout(id=${p.paymentOrder.id})}" method="post"><input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/><button class="btn btn-primary btn-sm">Pay medicine</button></form>
-                <form th:action="@{/patient/payments/{id}/refresh(id=${p.paymentOrder.id})}" method="post"><input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/><button class="btn btn-secondary btn-sm">Refresh</button></form>
-              </div>
-            </td>
-          </tr></tbody>
-        </table></div>
+        <div class="empty-state" th:if="${prescriptions.isEmpty()}">
+          <div class="empty-state-symbol"><i class="fas fa-prescription" aria-hidden="true"></i></div>
+          <h2>No prescriptions yet</h2>
+          <p>Your doctor can add medicine after your consultation.</p>
+        </div>
+        <div class="table-wrap" th:unless="${prescriptions.isEmpty()}">
+          <table class="table table--cards">
+            <thead><tr><th>Date</th><th>Diagnosis</th><th>Medicine and directions</th><th>Status</th><th>Payment</th></tr></thead>
+            <tbody>
+            <tr th:each="p : ${prescriptions}">
+              <td data-label="Date" th:text="${p.medicalRecord.createdAt}">2026-12-12</td>
+              <td data-label="Diagnosis" th:text="${p.medicalRecord.diagnosis}">Diagnosis</td>
+              <td data-label="Medicine and directions">
+                <div class="prescription-item" th:each="item : ${p.items}">
+                  <strong th:text="${item.medicineName ?: 'Medicine #' + item.medicineId}">Medicine</strong>
+                  <span class="table-secondary" th:text="${item.quantity + ' ' + item.medicineUnit + ' · ' + item.dosageInstructions}">Directions</span>
+                </div>
+              </td>
+              <td data-label="Status">
+                <span class="badge" th:text="${p.status}"
+                      th:classappend="${p.status.name() == 'READY_FOR_PICKUP' or p.status.name() == 'DISPENSED'} ? ' badge-confirmed' : ' badge-waiting'">Status</span>
+              </td>
+              <td data-label="Payment">
+                <div class="stack compact-stack" th:if="${p.paymentOrder != null}">
+                  <span class="badge" th:text="${p.paymentOrder.status}"
+                        th:classappend="${p.paymentOrder.status.name() == 'PAID'} ? ' badge-paid' : ' badge-unpaid'">Payment status</span>
+                  <span class="amount" th:text="'Rp ' + ${#numbers.formatDecimal(p.paymentOrder.totalAmount,1,'COMMA',0,'POINT')}">Rp 0</span>
+                  <span class="badge badge-requested" th:if="${p.paymentOrder.refundStatus != null and p.paymentOrder.refundStatus.name() == 'REQUESTED'}">Refund requested</span>
+                  <span class="badge badge-refunded" th:if="${p.paymentOrder.refundStatus != null and p.paymentOrder.refundStatus.name() == 'REFUNDED'}">Refunded</span>
+                  <div class="cluster" th:if="${p.paymentOrder.status.name() == 'UNPAID'}">
+                    <form th:action="@{/patient/payments/{id}/checkout(id=${p.paymentOrder.id})}" method="post">
+                      <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                      <button class="btn btn-primary btn-sm" type="submit">Pay medicine</button>
+                    </form>
+                    <form th:action="@{/patient/payments/{id}/refresh(id=${p.paymentOrder.id})}" method="post">
+                      <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                      <button class="btn btn-secondary btn-sm" type="submit">Refresh</button>
+                    </form>
+                  </div>
+                </div>
+                <span class="text-muted" th:if="${p.paymentOrder == null}">The pharmacy is reviewing the prescription.</span>
+              </td>
+            </tr>
+            </tbody>
+          </table>
+        </div>
       </div>
-    </main>
-  </div>
-</div><th:block th:insert="~{layout/base :: scripts}"></th:block></body></html>
+    </div>
+  </main>
+</div>
+<th:block th:insert="~{layout/base :: scripts}"></th:block>
+</body>
+</html>

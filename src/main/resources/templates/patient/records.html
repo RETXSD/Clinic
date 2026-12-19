@@ -3,72 +3,62 @@
 <head>
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-  <meta name="description" content="Medical Records — ClinicIS"/>
   <title>Medical Records — ClinicIS</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com"/>
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous"/>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet"/>
   <th:block th:replace="~{layout/base :: headLinks}"></th:block>
   <link rel="stylesheet" th:href="@{/css/clinic.css}"/>
 </head>
 <body>
-<div class="app-layout">
-  <th:block th:insert="~{layout/base :: sidebar(${user}, 'records', ${unreadCount})}"></th:block>
-  <div class="main-content">
-    <th:block th:insert="~{layout/base :: topbar('Medical Records', ${unreadCount})}"></th:block>
-    <main class="page-content">
-      <div class="page-header">
-        <div>
-          <h1><i class="las la-file-medical-alt"></i> Medical Records</h1>
-          <p>Your complete consultation history</p>
+<div class="app-shell">
+  <th:block th:replace="~{layout/base :: nav(${user}, 'records', ${unreadCount})}"></th:block>
+  <main id="main" class="page">
+    <div class="stack">
+      <header class="page-header">
+        <div><h1>Medical records</h1><p>Your consultation history and care notes.</p></div>
+      </header>
+
+      <div class="card" th:if="${records.isEmpty()}">
+        <div class="empty-state">
+          <div class="empty-state-symbol"><i class="fas fa-file-medical" aria-hidden="true"></i></div>
+          <h2>No records yet</h2>
+          <p>Your medical records will appear here after your first consultation.</p>
+          <a th:href="@{/patient/appointments/book}" class="btn btn-primary btn-sm">Book an appointment</a>
         </div>
       </div>
 
-      <div th:if="${records.isEmpty()}" class="empty-state card" style="padding:56px">
-        <div class="empty-state-icon"><i class="las la-inbox"></i></div>
-        <h3>No records yet</h3>
-        <p>Your medical records will appear here after your first consultation.</p>
+      <div class="stack record-list" th:each="record : ${records}">
+        <article class="card">
+          <header class="card-header">
+            <div class="record-heading">
+              <span class="record-icon"><i class="fas fa-file-medical" aria-hidden="true"></i></span>
+              <div>
+                <h2 class="card-title">Record #<span th:text="${record.id}">1</span></h2>
+                <p class="field-hint" th:text="${record.createdAt}">2026-12-12</p>
+              </div>
+            </div>
+            <span class="badge badge-done">Completed</span>
+          </header>
+          <div class="card-body stack record-body">
+            <div class="grid grid-cols-2 record-meta">
+              <div><p class="record-label">Attending doctor</p><p class="record-value" th:text="${record.doctorName ?: 'Unknown'}">Doctor</p></div>
+              <div><p class="record-label">Consultation date</p><p class="record-value" th:text="${record.createdAt}">2026-12-12</p></div>
+            </div>
+            <div class="record-detail">
+              <h3>Chief complaint</h3>
+              <p th:text="${record.complaint}">—</p>
+            </div>
+            <div class="record-detail">
+              <h3>Diagnosis</h3>
+              <p th:text="${record.diagnosis}">—</p>
+            </div>
+            <div class="record-detail" th:if="${record.notes}">
+              <h3>Doctor's notes</h3>
+              <p class="text-muted" th:text="${record.notes}">—</p>
+            </div>
+          </div>
+        </article>
       </div>
-
-      <div th:each="record : ${records}" class="card" style="margin-bottom:16px">
-        <div class="card-header">
-          <div class="d-flex">
-            <div class="stat-icon green" style="width:36px;height:36px;font-size:16px;border-radius:8px"><i class="las la-file-medical"></i></div>
-            <div>
-              <span class="card-title">Record #<span th:text="${record.id}">1</span></span>
-              <div class="text-muted" style="font-size:12px;margin-top:2px" th:text="${record.createdAt}">—</div>
-            </div>
-          </div>
-          <span class="badge badge-confirmed">Completed</span>
-        </div>
-        <div class="card-body">
-          <div class="grid-2" style="margin-bottom:16px">
-            <div>
-              <p class="form-label">Attending Doctor</p>
-              <p style="font-weight:600;color:var(--hd-dark)" th:text="${record.doctorName ?: 'Unknown'}">—</p>
-            </div>
-            <div>
-              <p class="form-label">Consultation Date</p>
-              <p style="font-weight:600;color:var(--hd-dark)" th:text="${record.createdAt}">—</p>
-            </div>
-          </div>
-          <hr class="divider"/>
-          <div style="margin-bottom:14px">
-            <p class="form-label">Chief Complaint</p>
-            <p th:text="${record.complaint}">—</p>
-          </div>
-          <div style="margin-bottom:14px">
-            <p class="form-label">Diagnosis</p>
-            <p style="font-weight:600;color:var(--hd-dark)" th:text="${record.diagnosis}">—</p>
-          </div>
-          <div th:if="${record.notes}">
-            <p class="form-label">Doctor's Notes</p>
-            <p th:text="${record.notes}" style="color:var(--hd-muted)">—</p>
-          </div>
-        </div>
-      </div>
-    </main>
-  </div>
+    </div>
+  </main>
 </div>
 <th:block th:insert="~{layout/base :: scripts}"></th:block>
 </body>

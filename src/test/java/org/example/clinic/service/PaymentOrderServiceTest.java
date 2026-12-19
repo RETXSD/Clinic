@@ -15,6 +15,9 @@ import org.example.clinic.entity.CommerceOrderType;
 import org.example.clinic.entity.PaymentAttempt;
 import org.example.clinic.entity.PaymentAttemptStatus;
 import org.example.clinic.entity.PaymentOrder;
+import org.example.clinic.entity.PaymentOrderItem;
+import org.example.clinic.entity.Prescription;
+import org.example.clinic.entity.PrescriptionStatus;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -31,12 +34,15 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.any;
 
 @ExtendWith(MockitoExtension.class)
 class PaymentOrderServiceTest {
@@ -71,6 +77,77 @@ class PaymentOrderServiceTest {
 
     @InjectMocks
     private PaymentOrderService paymentOrderService;
+
+    @Test
+    void cashCompletionUsesTheInvoiceAmountAndConsumesStockOnceUnderTheOrderLock() {
+        PaymentOrder invoice = prescriptionInvoice(CommerceOrderStatus.UNPAID);
+        when(orderDao.lockByReference("PRESCRIPTION", 42)).thenReturn(
+                Optional.of(invoice), Optional.of(prescriptionInvoice(CommerceOrderStatus.PAID)));
+        when(prescriptionDao.findById(42)).thenReturn(Optional.of(readyPrescription()));
+        PaymentOrderItem medicine = PaymentOrderItem.builder().id(6).medicineId(8).quantity(2).build();
+        when(orderDao.findItems(1)).thenReturn(List.of(medicine));
+        when(medicineDao.reserveStock(8, 2)).thenReturn(true);
+        when(orderDao.findReservedMedicineItems(1)).thenReturn(List.of(medicine));
+        when(orderDao.saveAttempt(any(PaymentAttempt.class))).thenAnswer(invocation -> {
+            PaymentAttempt cash = invocation.getArgument(0);
+            assertThat(cash.getOrderId()).isEqualTo(1);
+            assertThat(cash.getGatewayOrderId()).isEqualTo("CASH-1");
+            cash.setId(11);
+            return cash;
+        });
+
+        paymentOrderService.completePrescriptionWithCash(42, 7);
+        assertThatThrownBy(() -> paymentOrderService.completePrescriptionWithCash(42, 7))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("already been paid");
+
+        InOrder writes = inOrder(orderDao, medicineDao, prescriptionDao);
+        writes.verify(orderDao).lockByReference("PRESCRIPTION", 42);
+        writes.verify(orderDao).hasUnresolvedPaymentAttempt(1);
+        writes.verify(medicineDao).reserveStock(8, 2);
+        writes.verify(medicineDao).consumeReservedStock(8, 2);
+        writes.verify(orderDao).markItemStockReserved(6, false);
+        writes.verify(orderDao).updateAttemptStatus(11, PaymentAttemptStatus.PAID, null, "cash", AMOUNT, true);
+        writes.verify(orderDao).updateOrderStatus(1, "PAID", true);
+        writes.verify(prescriptionDao).updateStatus(42, PrescriptionStatus.DISPENSED, 7);
+        verifyNoInteractions(midtrans);
+    }
+
+    @Test
+    void cashCompletionRejectsAnUnresolvedOnlinePayment() {
+        when(orderDao.lockByReference("PRESCRIPTION", 42))
+                .thenReturn(Optional.of(prescriptionInvoice(CommerceOrderStatus.UNPAID)));
+        when(prescriptionDao.findById(42)).thenReturn(Optional.of(readyPrescription()));
+        when(orderDao.hasUnresolvedPaymentAttempt(1)).thenReturn(true);
+
+        assertThatThrownBy(() -> paymentOrderService.completePrescriptionWithCash(42, 7))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("online payment is still active");
+        verify(orderDao, never()).saveAttempt(any());
+        verify(orderDao, never()).updateOrderStatus(1, "PAID", true);
+        verifyNoInteractions(medicineDao, midtrans);
+    }
+
+    @Test
+    void cashCompletionDoesNotMarkAnInvoicePaidIfStockCannotBeReserved() {
+        when(orderDao.lockByReference("PRESCRIPTION", 42))
+                .thenReturn(Optional.of(prescriptionInvoice(CommerceOrderStatus.UNPAID)));
+        when(prescriptionDao.findById(42)).thenReturn(Optional.of(readyPrescription()));
+        when(orderDao.findItems(1)).thenReturn(List.of(PaymentOrderItem.builder()
+                .medicineId(8).quantity(2).itemName("Paracetamol").build()));
+
+        assertThatThrownBy(() -> paymentOrderService.completePrescriptionWithCash(42, 7))
+                .isInstanceOf(IllegalStateException.class).hasMessage("Insufficient stock for Paracetamol.");
+        verify(orderDao, never()).saveAttempt(any());
+        verify(prescriptionDao, never()).updateStatus(42, PrescriptionStatus.DISPENSED, 7);
+    }
+
+    private PaymentOrder prescriptionInvoice(CommerceOrderStatus status) {
+        return PaymentOrder.builder().id(1).orderType(CommerceOrderType.PRESCRIPTION)
+                .referenceId(42).status(status).totalAmount(AMOUNT).build();
+    }
+
+    private Prescription readyPrescription() {
+        return Prescription.builder().id(42).status(PrescriptionStatus.READY_FOR_PAYMENT).build();
+    }
 
     @Test
     void cleanupSkipsAnOrderThatIsNoLongerStaleAfterLocking() {

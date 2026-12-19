@@ -1,24 +1,29 @@
 <div xmlns:th="http://www.thymeleaf.org" th:fragment="slotTable(slots)"
-     class="bookable-slots-scroll" style="overflow-x:auto;margin-bottom:18px">
-  <table style="min-width:680px;width:100%">
+     class="table-wrap bookable-slots-scroll">
+  <table class="table bookable-slots-table">
     <thead><tr><th>Day</th><th>Time</th><th>Slots</th><th>Doctor</th></tr></thead>
     <tbody>
-    <tr th:each="slot : ${slots}">
-      <td>
-        <label style="display:flex;gap:8px;align-items:center;margin:0">
+    <tr th:each="slot : ${slots}" class="bookable-slot-row" data-slot-row
+        th:classappend="${slot.full} ? ' is-full' : ''"
+        th:attr="tabindex=${slot.full ? null : '0'}, aria-disabled=${slot.full}">
+      <td data-label="Day">
+        <label class="bookable-slot-select" th:for="|slot-${slot.scheduleId}-${slot.date}|">
           <input type="radio" name="slot" required
+                 th:id="|slot-${slot.scheduleId}-${slot.date}|"
                  th:value="${slot.selectionValue()}"
-                 th:disabled="${slot.full}"/>
+                 th:disabled="${slot.full}"
+                 aria-label="Select available appointment time"
+                 th:attr="aria-label=|Select ${slot.displayDate()} ${slot.displayTime()} with ${slot.doctorName}|"/>
           <span th:text="${slot.displayDate()}">Mon, 14 Dec 2026</span>
         </label>
       </td>
-      <td th:text="${slot.displayTime()}">08:00–12:00</td>
-      <td>
-        <span th:if="${slot.full}">Full</span>
-        <span th:unless="${slot.full}"
+      <td data-label="Time" th:text="${slot.displayTime()}">08:00–12:00</td>
+      <td data-label="Slots">
+        <span class="badge badge-full" th:if="${slot.full}">Full</span>
+        <span class="slot-remaining" th:unless="${slot.full}"
               th:text="${slot.remaining + ' of ' + slot.quota + ' left'}">3 of 10 left</span>
       </td>
-      <td th:text="${slot.doctorName}">Doctor name</td>
+      <td data-label="Doctor" th:text="${slot.doctorName}">Doctor name</td>
     </tr>
     </tbody>
   </table>

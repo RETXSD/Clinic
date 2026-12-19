@@ -59,7 +59,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @WebMvcTest(
         controllers = AdminController.class,
-        properties = {"spring.security.user.name=test", "spring.security.user.password=test"}
+        properties = {"spring.security.user.name=test", "spring.security.user.password=test",
+                "clinic.operating-hours=08:00–22:00"}
 )
 @Import({SecurityConfig.class, GlobalExceptionHandler.class, AccessDeniedAuditLogger.class})
 class AdminDoctorScheduleControllerTest {
@@ -112,7 +113,45 @@ class AdminDoctorScheduleControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(view().name("admin/doctor-schedules"))
                 .andExpect(model().attribute("schedules", List.of(monday, tuesdayEarly, tuesdayLate)))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("Patients per time range")));
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Clinic hours 08:00–22:00")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Patients per time range")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("data-modal-open=\"edit-schedule-1\"")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString(SCHEDULES_URL + "/1/edit")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString(SCHEDULES_URL + "/copy")));
+    }
+
+    @Test
+    void editSubmitsTheNewWeekdayAndHours() throws Exception {
+        mockMvc.perform(post(SCHEDULES_URL + "/8/edit").with(admin()).with(csrf())
+                        .param("dayOfWeek", "FRIDAY").param("startTime", "08:00").param("endTime", "12:30:00"))
+                .andExpect(redirectedUrl(SCHEDULES_URL))
+                .andExpect(flash().attribute("successMsg", "Doctor schedule updated."));
+        verify(doctorService).updateScheduleHours(5, 8, DayOfWeek.FRIDAY,
+                LocalTime.of(8, 0), LocalTime.of(12, 30));
+    }
+
+    @Test
+    void copyPassesEverySelectedDayInOneRequest() throws Exception {
+        when(doctorService.copyScheduleHours(5, DayOfWeek.MONDAY,
+                List.of(DayOfWeek.THURSDAY, DayOfWeek.SATURDAY))).thenReturn(6);
+
+        mockMvc.perform(post(SCHEDULES_URL + "/copy").with(admin()).with(csrf())
+                        .param("sourceDay", "MONDAY").param("destinationDays", "THURSDAY", "SATURDAY"))
+                .andExpect(redirectedUrl(SCHEDULES_URL))
+                .andExpect(flash().attribute("successMsg", "Copied 6 time ranges."));
+        verify(doctorService).copyScheduleHours(5, DayOfWeek.MONDAY, List.of(DayOfWeek.THURSDAY, DayOfWeek.SATURDAY));
+    }
+
+    @Test
+    void editAndCopyRequireCsrf() throws Exception {
+        mockMvc.perform(post(SCHEDULES_URL + "/8/edit").with(admin())
+                        .param("dayOfWeek", "FRIDAY").param("startTime", "08:00").param("endTime", "12:30"))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post(SCHEDULES_URL + "/copy").with(admin())
+                        .param("sourceDay", "MONDAY").param("destinationDays", "FRIDAY"))
+                .andExpect(status().isForbidden());
+        verify(doctorService, never()).updateScheduleHours(any(), any(), any(), any(), any());
+        verify(doctorService, never()).copyScheduleHours(any(), any(), any());
     }
 
     @Test

@@ -59,8 +59,7 @@ class ClinicOfferingSpecializationTest {
                         .param("name", "Test service")
                         .param("type", type)
                         .param("specialization", "")
-                        .param("price", "100000")
-                        .param("durationMinutes", "30"))
+                        .param("price", "100000"))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/admin/services"))
                 .andExpect(flash().attribute("errorMsg",
@@ -74,7 +73,7 @@ class ClinicOfferingSpecializationTest {
     void updatingEitherOfferingTypeRequiresSpecialization(String type) throws Exception {
         when(offeringService.findById(12)).thenReturn(Optional.of(ClinicOffering.builder()
                 .id(12).code("OLD-SERVICE").name("Old service").type(AppointmentType.valueOf(type))
-                .price(new BigDecimal("100000")).durationMinutes(30).active(true).build()));
+                .price(new BigDecimal("100000")).active(true).build()));
 
         mockMvc.perform(post("/admin/services/12/edit")
                         .with(user(admin())).with(csrf())
@@ -82,14 +81,38 @@ class ClinicOfferingSpecializationTest {
                         .param("name", "Test service")
                         .param("type", type)
                         .param("specialization", "")
-                        .param("price", "100000")
-                        .param("durationMinutes", "30"))
+                        .param("price", "100000"))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/admin/services"))
                 .andExpect(flash().attribute("errorMsg",
                         "Choose a specialization for this service offering."));
 
         verify(offeringService, never()).update(any(ClinicOffering.class));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"new", "12/edit"})
+    void canSaveAServiceWithoutADurationField(String action) throws Exception {
+        boolean editing = "12/edit".equals(action);
+        if (editing) {
+            when(offeringService.findById(12)).thenReturn(Optional.of(
+                    ClinicOffering.builder().id(12).active(true).build()));
+        }
+
+        mockMvc.perform(post("/admin/services/" + action).with(user(admin())).with(csrf())
+                        .param("code", "GENERAL-CONSULT")
+                        .param("name", "General consultation")
+                        .param("type", "SPECIALIST")
+                        .param("specialization", "GENERAL")
+                        .param("price", "125000"))
+                .andExpect(redirectedUrl("/admin/services"))
+                .andExpect(flash().attributeExists("successMsg"));
+
+        if (editing) {
+            verify(offeringService).update(any(ClinicOffering.class));
+        } else {
+            verify(offeringService).save(any(ClinicOffering.class));
+        }
     }
 
     private ClinicPrincipal admin() {

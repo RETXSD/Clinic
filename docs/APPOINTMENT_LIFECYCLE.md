@@ -52,6 +52,7 @@ The same job expires elapsed offers and cancels `PENDING_RESCHEDULE` appointment
 | Property | Default | Purpose |
 |---|---:|---|
 | `clinic.timezone` | `Asia/Jakarta` | Clinic-local dates and times. |
+| `clinic.operating-hours` | `08:00–22:00` | Opening hours displayed in clinic-local time. Bookable slots and working-day deadlines follow the doctor's schedule. |
 | `clinic.security.login.max-attempts` | `5` | Failed login attempts per email and client IP before lockout. |
 | `clinic.security.login.max-attempts-per-ip` | `30` | Failed login attempts across emails before an IP lockout. |
 | `clinic.security.login.lock-minutes` | `15` | Login lock duration and failure window. |

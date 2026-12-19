@@ -1,44 +1,20 @@
 <!DOCTYPE html>
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
 <head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><title>Transactions — ClinicIS</title><th:block th:replace="~{layout/base :: headLinks}"></th:block><link rel="stylesheet" th:href="@{/css/clinic.css}"/></head>
-<body><div class="app-layout">
-  <th:block th:insert="~{layout/base :: sidebar(${user}, 'transactions', ${unreadCount})}"></th:block>
-  <div class="main-content"><th:block th:insert="~{layout/base :: topbar('Payment transactions', ${unreadCount})}"></th:block>
-    <main class="page-content">
-      <div class="page-header"><div><h1><i class="las la-receipt"></i> Payment transactions</h1><p>Appointment and prescription invoices with verified gateway status.</p></div></div>
-      <div class="card" style="margin-bottom:20px"><div class="card-header"><span class="card-title">Payment orders</span></div>
-        <div th:if="${paymentOrders.isEmpty()}" class="empty-state" style="padding:40px"><h3>No payment orders yet</h3></div>
-        <div th:if="${!paymentOrders.isEmpty()}" class="table-wrapper"><table>
-          <thead><tr><th>Order / patient</th><th>Purpose</th><th>Amount</th><th>Order status</th><th>Latest gateway status</th><th>Paid at</th></tr></thead>
-          <tbody><tr th:each="o : ${paymentOrders}">
-            <td><strong th:text="${o.orderCode}">ORD</strong><br/><span th:text="${o.patientName ?: 'Patient #' + o.patientId}">Patient</span></td>
-            <td><span th:text="${o.description}">—</span><br/><span class="text-muted" th:text="${o.orderType}">—</span></td>
-            <td th:text="'Rp ' + ${#numbers.formatDecimal(o.totalAmount,1,'COMMA',0,'POINT')}">—</td>
-            <td><span class="badge" th:text="${o.status}" th:classappend="${o.status.name() == 'PAID'} ? ' badge-confirmed' : ' badge-waiting'"></span><br/>
-              <span class="badge badge-waiting" th:if="${o.refundStatus != null and o.refundStatus.name() == 'REQUESTED'}">Refund requested</span>
-              <span class="badge badge-confirmed" th:if="${o.refundStatus != null and o.refundStatus.name() == 'REFUNDED'}">Refunded</span>
-            </td>
-            <td th:text="${o.latestAttempt != null ? o.latestAttempt.status : 'Not started'}">—</td>
-            <td th:text="${o.paidAt ?: '—'}">—</td>
-          </tr></tbody>
-        </table></div>
-      </div>
-      <div class="card" th:if="${!transactions.isEmpty()}"><div class="card-header"><span class="card-title">Legacy cash transactions</span></div><div class="table-wrapper"><table><thead><tr><th>Patient</th><th>Total</th><th>Paid at</th></tr></thead><tbody><tr th:each="t : ${transactions}"><td th:text="${t.patientName ?: 'Patient #' + t.patientId}">—</td><td th:text="'Rp ' + ${#numbers.formatDecimal(t.totalAmount,1,'COMMA',0,'POINT')}">—</td><td th:text="${t.paidAt}">—</td></tr></tbody></table></div></div>
-      <div class="card" style="margin-bottom:20px"><div class="card-header"><span class="card-title">Refunds to process</span></div>
-        <div th:if="${refundOrders.isEmpty()}" class="empty-state" style="padding:32px"><p>No refunds are waiting to be processed.</p></div>
-        <div th:if="${!refundOrders.isEmpty()}" class="table-wrapper"><table>
-          <thead><tr><th>Order / patient</th><th>Amount</th><th>Requested at</th><th>Action</th></tr></thead>
-          <tbody><tr th:each="o : ${refundOrders}">
-            <td><strong th:text="${o.orderCode}">ORD</strong><br/><span th:text="${o.patientName ?: 'Patient #' + o.patientId}">Patient</span></td>
-            <td th:text="'Rp ' + ${#numbers.formatDecimal(o.totalAmount,1,'COMMA',0,'POINT')}">Amount</td>
-            <td th:text="${o.refundRequestedAt}">Requested</td>
-            <td><form th:action="@{/receptionist/transactions/{orderId}/refund-done(orderId=${o.id})}" method="post">
-              <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
-              <button class="btn btn-primary btn-sm">Mark refunded</button>
-            </form></td>
-          </tr></tbody>
-        </table></div>
-      </div>
-    </main>
-  </div>
-</div><th:block th:insert="~{layout/base :: scripts}"></th:block></body></html>
+<body><div class="app-shell"><th:block th:replace="~{layout/base :: nav(${user}, 'transactions', ${unreadCount})}"></th:block><main id="main" class="page stack">
+  <div class="alert alert-success" th:if="${successMsg}" th:text="${successMsg}"></div><div class="alert alert-error" th:if="${errorMsg}" th:text="${errorMsg}"></div>
+  <header class="page-header"><div><h1>Payment transactions</h1><p>Review appointment and prescription payments and process refund requests.</p></div></header>
+  <section class="card"><div class="card-header"><h2 class="card-title">Payment orders</h2></div>
+    <div th:if="${paymentOrders.isEmpty()}" class="empty-state"><span class="empty-state-symbol"><i class="fas fa-receipt" aria-hidden="true"></i></span><h3>No payment orders yet</h3><p>New invoices will appear here.</p></div>
+    <div th:if="${!paymentOrders.isEmpty()}" class="table-wrap"><table class="table table--cards"><thead><tr><th>Order and patient</th><th>Purpose</th><th class="numeric">Amount</th><th>Order status</th><th>Payment details</th><th>Paid at</th></tr></thead><tbody>
+      <tr th:each="o : ${paymentOrders}"><td data-label="Order and patient"><strong th:text="${o.orderCode}">ORD</strong><span class="table-secondary" th:text="${o.patientName ?: 'Patient #' + o.patientId}">Patient</span></td><td data-label="Purpose"><span th:text="${o.description}">Description</span><span class="table-secondary" th:text="${o.orderType}">Type</span></td><td data-label="Amount" class="numeric" th:text="'Rp ' + ${#numbers.formatDecimal(o.totalAmount,1,'COMMA',0,'POINT')}">Rp 0</td><td data-label="Order status"><span class="badge" th:text="${o.status}" th:classappend="${o.status.name() == 'PAID'} ? ' badge-paid' : ' badge-unpaid'">UNPAID</span><span class="badge badge-requested" th:if="${o.refundStatus != null and o.refundStatus.name() == 'REQUESTED'}">Refund requested</span><span class="badge badge-refunded" th:if="${o.refundStatus != null and o.refundStatus.name() == 'REFUNDED'}">Refunded</span></td><td data-label="Payment details" th:text="${o.paidInCash ? 'Paid in cash' : (o.latestAttempt != null ? o.latestAttempt.status : 'Not started')}">Not started</td><td data-label="Paid at" class="numeric" th:text="${o.paidAt ?: '—'}">—</td></tr>
+    </tbody></table></div>
+  </section>
+  <section class="card" th:if="${!transactions.isEmpty()}"><div class="card-header"><h2 class="card-title">Legacy cash transactions</h2></div><div class="table-wrap"><table class="table table--cards"><thead><tr><th>Patient</th><th class="numeric">Total</th><th>Paid at</th></tr></thead><tbody><tr th:each="t : ${transactions}"><td data-label="Patient" th:text="${t.patientName ?: 'Patient #' + t.patientId}">Patient</td><td data-label="Total" class="numeric" th:text="'Rp ' + ${#numbers.formatDecimal(t.totalAmount,1,'COMMA',0,'POINT')}">Rp 0</td><td data-label="Paid at" th:text="${t.paidAt}">Paid</td></tr></tbody></table></div></section>
+  <section class="card"><div class="card-header"><h2 class="card-title">Refunds to process</h2><span class="badge badge-requested" th:text="${refundOrders.size()} + ' requested'">0 requested</span></div>
+    <div th:if="${refundOrders.isEmpty()}" class="empty-state"><span class="empty-state-symbol"><i class="fas fa-circle-check" aria-hidden="true"></i></span><h3>No refunds waiting</h3><p>Requested refunds will appear here after cancellation.</p></div>
+    <div th:if="${!refundOrders.isEmpty()}" class="table-wrap"><table class="table table--cards"><thead><tr><th>Order and patient</th><th class="numeric">Amount</th><th>Requested at</th><th>Action</th></tr></thead><tbody>
+      <tr th:each="o : ${refundOrders}"><td data-label="Order and patient"><strong th:text="${o.orderCode}">ORD</strong><span class="table-secondary" th:text="${o.patientName ?: 'Patient #' + o.patientId}">Patient</span></td><td data-label="Amount" class="numeric" th:text="'Rp ' + ${#numbers.formatDecimal(o.totalAmount,1,'COMMA',0,'POINT')}">Rp 0</td><td data-label="Requested at" th:text="${o.refundRequestedAt}">Requested</td><td data-label="Action" class="action-cell"><form th:action="@{/receptionist/transactions/{orderId}/refund-done(orderId=${o.id})}" method="post" data-confirm="Confirm that this refund has been completed outside the app?"><input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/><button class="btn btn-primary btn-sm" type="submit">Mark refunded</button></form></td></tr>
+    </tbody></table></div>
+  </section>
+</main></div><th:block th:insert="~{layout/base :: scripts}"></th:block></body></html>

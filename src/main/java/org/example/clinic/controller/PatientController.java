@@ -1,5 +1,6 @@
 package org.example.clinic.controller;
 
+import jakarta.servlet.http.HttpSession;
 import jakarta.validation.Valid;
 import org.example.clinic.config.ClinicTime;
 import org.slf4j.Logger;
@@ -25,6 +26,7 @@ import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 /**
  * PatientController — handles all patient-facing pages.
@@ -89,8 +91,13 @@ public class PatientController {
     }
 
     @GetMapping("/assistant")
-    public String assistant(@AuthenticationPrincipal UserDetails ud, Model model) {
+    public String assistant(@AuthenticationPrincipal UserDetails ud, Model model, HttpSession session) {
         User user = currentUser(ud);
+        // Isolate a tab's transcript across accounts and logins without exposing the session cookie.
+        if (session.getAttribute("chatScope") == null) {
+            session.setAttribute("chatScope", UUID.randomUUID().toString());
+        }
+        model.addAttribute("chatScope", user.getId() + ":" + session.getAttribute("chatScope"));
         model.addAttribute("user", user);
         model.addAttribute("unreadCount", notificationService.countUnread(user.getId()));
         model.addAttribute("chatbotConfigured", deepSeekChatService.isConfigured());

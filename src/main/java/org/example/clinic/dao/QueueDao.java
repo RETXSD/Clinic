@@ -12,6 +12,7 @@ import java.util.Optional;
  */
 public interface QueueDao extends GenericDao<Queue, Integer> {
     Optional<Queue> findByAppointmentId(Integer appointmentId);
+    List<Queue> findByDate(LocalDate date);
     List<Queue> findByDoctorAndDate(Integer doctorId, LocalDate date);
     List<Queue> findByStatus(QueueStatus status);
     int nextQueueNumber(Integer doctorId, LocalDate date);

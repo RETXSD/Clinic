@@ -18,6 +18,8 @@ The default configuration requires `DB_USERNAME` and `DB_PASSWORD` to be supplie
 
 Clinic-local dates and times use the `clinic.timezone` property, which defaults to `Asia/Jakarta`. Set `CLINIC_TIMEZONE` to override it.
 
+Clinic operating hours are **08:00–22:00 WIB**. The schedule and booking pages, along with the Clinic Assistant, use `clinic.operating-hours` to display this information. Set `CLINIC_OPERATING_HOURS` to update the displayed hours. Appointment availability follows each doctor's schedule.
+
 On Docker or cloud hosts the JVM time zone may be UTC, so clinic-day logic uses `clinic.timezone`; the database server time zone does not affect these date checks because dates are passed as query parameters.
 
 Patient booking availability is shown for the next 14 days by default. Configure `clinic.booking.horizon-days` or `CLINIC_BOOKING_HORIZON_DAYS` to change the inclusive booking window. A patient may have up to 2 unpaid appointment bookings by default; configure `clinic.booking.max-unpaid-per-patient` or `CLINIC_BOOKING_MAX_UNPAID_PER_PATIENT` to change the limit.
@@ -40,7 +42,16 @@ Login is locked for 15 minutes after 5 failed attempts for the same trimmed, cas
 
 Both limiters are in memory, so their state is per application instance and resets when it restarts. Login identifies the client using `HttpServletRequest.getRemoteAddr()` and does not read `X-Forwarded-For`. Behind a reverse proxy, the per-IP limit applies to the proxy address unless a trusted proxy setup supplies the real client address. Configure `server.forward-headers-strategy=native` only with the server's trusted-proxy settings so untrusted clients cannot spoof forwarded addresses. Because many clients may share one proxy address, the per-IP threshold may need to be raised with `CLINIC_SECURITY_LOGIN_MAX_ATTEMPTS_PER_IP` in that deployment.
 
-For a fresh install, execute `database/schema.sql`, then optionally load `database/seed.sql` for demo data. The schema is the final design: doctors have weekly schedules with a patient quota per time range, and appointments refer to a schedule on a concrete date. Fresh installs do not run migrations `003` through `011`.
+For a fresh install, execute `database/schema.sql`, then optionally load `database/seed.sql` for demo data. The schema is the final design: doctors have weekly schedules with a patient quota per time range, and appointments refer to a schedule on a concrete date. Fresh installs do not run migrations `003` through `012`.
+
+The demo seeder creates login accounts `admin@clinic.test`, `receptionist@clinic.test`, `doctor@clinic.test`, `patient@clinic.test`, and `patient2@clinic.test`. The shared password is `password`. It also creates bookable doctor profiles for every seeded service specialization, sample medicines, and current appointment examples for awaiting payment, confirmed/queued, rescheduling with two offers, receptionist approval, completed with a prescription, and refund processing. Dates are based on the MySQL server's current date. Run it only in a disposable demo database; on a repeat run it rebuilds appointment rows tagged `DEMO-SEED:%` and removes their linked payment/pharmacy transactions, while restoring demo accounts/services and adding missing demo schedules. Never load demo data in production.
+
+To load the demo data after creating the schema, run the MySQL client from the repository root:
+
+```text
+mysql -h localhost -P 3307 -u root -p
+SOURCE database/seed.sql;
+```
 
 ## AI assistant (DeepSeek)
 
@@ -52,7 +63,13 @@ DEEPSEEK_BASE_URL=https://api.deepseek.com
 DEEPSEEK_MODEL=deepseek-flash
 ```
 
-When `DEEPSEEK_API_KEY` is blank, the assistant reports that it is not configured. `deepseek.connect-timeout-seconds` defaults to 10 and `deepseek.read-timeout-seconds` defaults to 60; configure `DEEPSEEK_CONNECT_TIMEOUT_SECONDS` or `DEEPSEEK_READ_TIMEOUT_SECONDS` to change them. Both values must be at least 1 second. After changing `.env`, restart the application. TODO: verify the current DeepSeek account steps and model availability with the provider; those details are outside this repository.
+When `DEEPSEEK_API_KEY` is blank, the assistant can still explain how to book using the built-in booking question. `deepseek.connect-timeout-seconds` defaults to 10 and `deepseek.read-timeout-seconds` defaults to 60. Configure `DEEPSEEK_CONNECT_TIMEOUT_SECONDS` or `DEEPSEEK_READ_TIMEOUT_SECONDS` to change them. Both values must be at least 1 second. After changing `.env`, restart the application. TODO: verify the current DeepSeek account steps and model availability with the provider.
+
+### Clinic guidance and conversation history
+
+ClinicIS answers standalone booking instructions locally. Other model requests include a guide to the patient portal, configured booking and payment rules, and a current snapshot of up to 40 active services and 40 active doctors with up to three upcoming openings per doctor. The snapshot includes patient-visible service names, specialties, prices and doctor names. It excludes patient records, individual appointments and account identifiers. Always verify availability under **Book → Show availability**. Chat cannot make or change bookings.
+
+The browser keeps messages in `sessionStorage` for the current tab and login. Navigating between pages restores the conversation, including booking links and emergency notices. Refreshing the assistant page, selecting **Reset chat** or signing out clears the history. Leaving during a request interrupts that reply. If browser storage is blocked, the chat works only on the current page. The server forwards only user messages from the last eight history entries alongside the new question. Patients should avoid entering personal details.
 
 ### Assistant output contract
 
@@ -82,6 +99,8 @@ The corresponding endpoint is `POST /api/midtrans/notifications`. It is permitte
 
 Payment expiry defaults to 60 minutes and is configured by `clinic.payments.expiry-minutes` or `CLINIC_PAYMENTS_EXPIRY_MINUTES`. The Midtrans Snap expiry and unpaid-order cleanup use the same value and must stay in sync. Before cancelling an unpaid order with a `PENDING` attempt, cleanup asks Midtrans for its current transaction status. The cleanup job waits 60 seconds after application startup before its first run by default; configure `clinic.payments.cleanup-initial-delay-ms` to change that delay.
 
+For a prescription paid at the counter, create the invoice first. After receiving the full amount and handing over the medicines, the receptionist selects **Done with cash**. This records the existing order as paid in cash, deducts the stock and completes the prescription in one transaction. An unresolved online payment blocks the cash action. Verify its status before accepting cash.
+
 Keep the server key private and do not commit `.env`.
 
 ## Existing database migrations
@@ -98,8 +117,9 @@ For an existing ClinicIS database starting before migration `002`, execute these
 8. `database/migrations/009_cancellation_and_refunds.sql`
 9. `database/migrations/010_reschedule_count.sql`
 10. `database/migrations/011_time_off_and_offers.sql`
+11. `database/migrations/012_payment_callbacks.sql`
 
-Run each SQL file using your MySQL client. Back up the database first. The scripts contain `USE clinic;`, so they target the `clinic` database. Migration `003` follows `002`, `004` follows `003`, `005` follows `004`, `006` follows `005` after schedule-based booking is in use, `007` follows `006`, and `008` follows `007`, with `009` following `008`, `010` following `009`, and `011` following `010`.
+Run each SQL file using your MySQL client. Back up the database first. The scripts contain `USE clinic;`, so they target the `clinic` database. Migration `003` follows `002`, `004` follows `003`, `005` follows `004`, `006` follows `005` after schedule-based booking is in use, `007` follows `006`, and `008` follows `007`, with `009` following `008`, `010` following `009`, `011` following `010`, and `012` following `011`.
 
 **Do not rerun a migration that has already been applied.** The scripts are marked to run once, and include `ALTER TABLE` statements that will fail if their changes already exist. Check the database state before applying anything again. TODO: confirm the schema version of databases created outside the migration sequence before choosing which scripts to apply.
 
@@ -114,6 +134,20 @@ Migration `009` adds cancellation metadata, appointment event history and refund
 Migration `010` adds the `reschedule_count` used to enforce each patient's voluntary reschedule limit. Run it once after `009`.
 
 Migration `011` adds doctor time-off ranges, forced-reschedule reasons/timestamps and expiring patient offers. Run it once after `010`.
+
+Migration `012` creates `payment_callbacks`, a metadata-only audit trail for Midtrans notifications. It stores the gateway order id, transaction/status values, signature validity, outcome, remote address, and received time; it does not store the signature or request body. Run it once after `011`.
+
+## Session and cookie settings
+
+Sessions expire after 30 minutes of inactivity. Selecting **Remember me for 3 days** at sign-in also sets a signed `remember-me` cookie for 72 hours. On a private device, this lets the user reopen the site after closing the browser or losing the session. Leave it unchecked on shared devices. Sign out clears both cookies in that browser. Changing the password invalidates previous remember-me cookies. Existing authenticated sessions have their own timeout.
+
+Both cookies use `SameSite=Lax` and `HttpOnly`. Set `SESSION_COOKIE_SECURE=true` when serving the application over HTTPS, including behind a reverse proxy. The default is `false` for local HTTP development.
+
+Set `CLINIC_REMEMBER_ME_KEY` to a private, randomly generated value (at least 32 random bytes, Base64 encoded) in the local ignored `.env` file or deployment secrets. Keep it stable across restarts and share it only among instances of the same deployment. If left blank, Spring generates a temporary key at startup. Restarting with a new key invalidates earlier remember-me cookies. Never commit the key.
+
+## Security notes
+
+Keep `MIDTRANS_SERVER_KEY`, `DEEPSEEK_API_KEY`, database credentials, and session configuration in environment variables or a local ignored `.env`; never commit them. Midtrans logs include only callback reason, gateway order id, transaction status, order state, remote address, and gateway call/exception class. DeepSeek logs contain status codes or exception class names and the configured model. The application never logs the Midtrans server key, Authorization header, callback signature, raw request body, patient name, or patient email. Callback audit rows also omit the request body and signature.
 
 The `active_booking_key` generated column in migration `008` must be `VIRTUAL`: referential actions such as `ON DELETE CASCADE` and `ON DELETE SET NULL` are not allowed on base columns of a `STORED` generated column by newer MySQL/MariaDB versions. If an earlier run failed after `seat_no` was added but before `active_booking_key` was added, run only this repair statement:
 
@@ -135,6 +169,8 @@ ALTER TABLE appointments
 Tested on MySQL 8.0.46 and MariaDB 10.11 (full migration chain) and MariaDB 10.4.32 (constraint probe); STORED is rejected by the newer engines, VIRTUAL is accepted by all.
 
 Each doctor schedule has a patient quota (default 10) for that doctor's weekday and time range. The patient selects a service first, then chooses an available schedule on a concrete date from active doctors with the service's specialization. Remaining capacity is the schedule quota minus non-cancelled appointments for that schedule and date.
+
+In **Admin → Doctors → Schedule**, use **Edit** to change a row's weekday or hours. Upcoming appointments or open reschedule offers block an edit. **Copy hours** copies one day's time ranges to the selected weekdays with the default quota of 10. Identical ranges are skipped, and a conflicting range prevents the entire copy.
 
 ## MySQL concurrency tests
 

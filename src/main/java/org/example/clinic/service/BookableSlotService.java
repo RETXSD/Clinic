@@ -48,6 +48,10 @@ public class BookableSlotService {
                 .filter(Doctor::isActive)
                 .filter(doctor -> doctor.getSpecialization() == specialization)
                 .toList();
+        return findForActiveDoctors(doctors);
+    }
+
+    List<BookableSlot> findForActiveDoctors(List<Doctor> doctors) {
         if (doctors.isEmpty()) return List.of();
 
         Map<Integer, Doctor> doctorsById = new HashMap<>();

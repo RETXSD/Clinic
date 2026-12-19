@@ -4,17 +4,23 @@ import org.example.clinic.config.ClinicTime;
 import org.example.clinic.dao.DoctorDao;
 import org.example.clinic.dao.DoctorScheduleDao;
 import org.example.clinic.dao.DoctorWeekdayKey;
+import org.example.clinic.entity.DayOfWeek;
 import org.example.clinic.entity.Doctor;
 import org.example.clinic.entity.DoctorSchedule;
 import org.example.clinic.entity.Specialization;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.time.LocalTime;
+import java.time.LocalDateTime;
 import java.util.Map;
 
 @Service
@@ -81,28 +87,89 @@ public class DoctorServiceImpl implements DoctorService {
     }
 
     @Override
+    @Transactional
     public void saveSchedule(DoctorSchedule schedule) {
-        requireDoctor(schedule.getDoctorId());
-        if (schedule.getStartTime() == null || schedule.getEndTime() == null) {
-            throw new IllegalArgumentException("Start and end times are required.");
-        }
-        if (schedule.getDayOfWeek() == null) {
-            throw new IllegalArgumentException("Choose a valid day of the week.");
-        }
+        lockDoctorForScheduleChanges(schedule.getDoctorId());
+        validateScheduleHours(schedule.getDayOfWeek(), schedule.getStartTime(), schedule.getEndTime());
         validateQuota(schedule.getQuota());
-        if (!schedule.getEndTime().isAfter(schedule.getStartTime())) {
-            throw new IllegalArgumentException("End time must be after start time.");
-        }
 
         List<DoctorSchedule> sameDaySchedules = scheduleDao.findByDoctorIdAndDay(
                 schedule.getDoctorId(), schedule.getDayOfWeek());
-        boolean overlaps = sameDaySchedules.stream().anyMatch(existing ->
-                schedule.getStartTime().isBefore(existing.getEndTime())
-                        && existing.getStartTime().isBefore(schedule.getEndTime()));
-        if (overlaps) {
+        if (sameDaySchedules.stream().anyMatch(existing -> overlaps(existing, schedule.getStartTime(), schedule.getEndTime()))) {
             throw new IllegalArgumentException("This schedule overlaps an existing time range for that day.");
         }
         scheduleDao.save(schedule);
+    }
+
+    @Override
+    @Transactional
+    public void updateScheduleHours(Integer doctorId, Integer scheduleId, DayOfWeek day,
+                                    LocalTime start, LocalTime end) {
+        // Lock the schedule before the doctor to match booking and rescheduling lock order.
+        DoctorSchedule schedule = scheduleDao.lockById(scheduleId)
+                .filter(existing -> doctorId.equals(existing.getDoctorId()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        lockDoctorForScheduleChanges(doctorId);
+        validateScheduleHours(day, start, end);
+        if (day == schedule.getDayOfWeek() && start.equals(schedule.getStartTime()) && end.equals(schedule.getEndTime())) {
+            return;
+        }
+        LocalDateTime now = clinicTime.nowDateTime();
+        if (scheduleDao.countUpcomingAppointments(scheduleId, now.toLocalDate()) > 0) {
+            throw new IllegalStateException("This schedule has upcoming appointments. Reschedule those appointments before changing its day or time.");
+        }
+        // Open offers display their hours from this schedule row.
+        if (scheduleDao.hasOpenRescheduleOffers(scheduleId, now)) {
+            throw new IllegalStateException("This schedule has open reschedule offers. Wait for those offers to close before changing its day or time.");
+        }
+        if (scheduleDao.findByDoctorIdAndDay(doctorId, day).stream()
+                .filter(existing -> !scheduleId.equals(existing.getId()))
+                .anyMatch(existing -> overlaps(existing, start, end))) {
+            throw new IllegalArgumentException("This schedule overlaps an existing time range for that day.");
+        }
+        schedule.setDayOfWeek(day);
+        schedule.setStartTime(start);
+        schedule.setEndTime(end);
+        scheduleDao.update(schedule);
+    }
+
+    @Override
+    @Transactional
+    public int copyScheduleHours(Integer doctorId, DayOfWeek sourceDay, Collection<DayOfWeek> destinationDays) {
+        lockDoctorForScheduleChanges(doctorId);
+        if (sourceDay == null || destinationDays == null || destinationDays.isEmpty()
+                || destinationDays.stream().anyMatch(Objects::isNull)) {
+            throw new IllegalArgumentException("Choose a source day and at least one destination day.");
+        }
+        EnumSet<DayOfWeek> days = EnumSet.copyOf(destinationDays);
+        if (days.contains(sourceDay)) {
+            throw new IllegalArgumentException("Choose destination days other than the source day.");
+        }
+        List<DoctorSchedule> source = scheduleDao.findByDoctorIdAndDay(doctorId, sourceDay);
+        if (source.isEmpty()) {
+            throw new IllegalArgumentException("The source day has no hours to copy.");
+        }
+        List<DoctorSchedule> copies = new ArrayList<>();
+        for (DayOfWeek day : days) {
+            List<DoctorSchedule> destination = new ArrayList<>(scheduleDao.findByDoctorIdAndDay(doctorId, day));
+            for (DoctorSchedule range : source) {
+                if (destination.stream().anyMatch(existing -> existing.getStartTime().equals(range.getStartTime())
+                        && existing.getEndTime().equals(range.getEndTime()))) {
+                    continue;
+                }
+                if (destination.stream().anyMatch(existing -> overlaps(existing, range.getStartTime(), range.getEndTime()))) {
+                    throw new IllegalArgumentException("The time range " + range.getStartTime() + " to "
+                            + range.getEndTime() + " overlaps an existing schedule on " + day + ".");
+                }
+                DoctorSchedule copy = DoctorSchedule.builder()
+                        .doctorId(doctorId).dayOfWeek(day).startTime(range.getStartTime()).endTime(range.getEndTime())
+                        .quota(DoctorSchedule.DEFAULT_QUOTA).build();
+                copies.add(copy);
+                destination.add(copy);
+            }
+        }
+        copies.forEach(scheduleDao::save);
+        return copies.size();
     }
 
     @Override
@@ -150,6 +217,26 @@ public class DoctorServiceImpl implements DoctorService {
     private void requireDoctor(Integer doctorId) {
         doctorDao.findById(doctorId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+    }
+
+    private void lockDoctorForScheduleChanges(Integer doctorId) {
+        doctorDao.lockById(doctorId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+    }
+
+    private static void validateScheduleHours(DayOfWeek day, LocalTime start, LocalTime end) {
+        if (start == null || end == null) {
+            throw new IllegalArgumentException("Start and end times are required.");
+        }
+        if (day == null) {
+            throw new IllegalArgumentException("Choose a valid day of the week.");
+        }
+        if (!end.isAfter(start)) {
+            throw new IllegalArgumentException("End time must be after start time.");
+        }
+    }
+
+    private static boolean overlaps(DoctorSchedule existing, LocalTime start, LocalTime end) {
+        return start.isBefore(existing.getEndTime()) && existing.getStartTime().isBefore(end);
     }
 
     private void validateQuota(Integer quota) {

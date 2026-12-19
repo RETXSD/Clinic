@@ -13,11 +13,14 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.time.LocalDateTime;
 
 @Service
 public class AppointmentChangeService {
+    private static final Logger logger = LoggerFactory.getLogger(AppointmentChangeService.class);
     private static final String CANCELLED = "CANCELLED";
     private static final String REFUND_REQUESTED = "REFUND_REQUESTED";
     private static final String REFUNDED = "REFUNDED";
@@ -232,6 +235,7 @@ public class AppointmentChangeService {
         if (!paymentOrderDao.markRefunded(orderId, now)) {
             throw new IllegalStateException("This refund is not awaiting processing.");
         }
+        logger.info("Refund marked as refunded; orderId={}", orderId);
         saveEvent(appointment, REFUNDED, Actor.Role.RECEPTIONIST, receptionistId, now,
                 appointment.getDate(), appointment.getTime(), null, null, "Refund marked as completed.");
         notificationDao.save(Notification.builder()
@@ -251,6 +255,7 @@ public class AppointmentChangeService {
     private void requestRefund(PaymentOrder order, Appointment appointment, Actor.Role actorRole,
                               Integer actorId, LocalDateTime now, String note) {
         if (!paymentOrderDao.markRefundRequested(order.getId(), now)) return;
+        logger.info("Refund requested; orderId={}", order.getId());
         saveEvent(appointment, REFUND_REQUESTED, actorRole, actorId, now,
                 appointment.getDate(), appointment.getTime(), null, null, note);
         notificationDao.save(Notification.builder()

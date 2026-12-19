@@ -5,93 +5,128 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <meta name="description" content="Doctor Schedule Management — ClinicIS"/>
   <title>Doctor Schedules — ClinicIS</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com"/>
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous"/>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet"/>
   <th:block th:replace="~{layout/base :: headLinks}"></th:block>
   <link rel="stylesheet" th:href="@{/css/clinic.css}"/>
 </head>
 <body>
-<div class="app-layout">
-  <th:block th:insert="~{layout/base :: sidebar(${user}, 'doctors', ${unreadCount})}"></th:block>
-  <div class="main-content">
-    <th:block th:insert="~{layout/base :: topbar('Doctor Schedules', ${unreadCount})}"></th:block>
-    <main class="page-content">
+<div class="app-shell"><th:block th:replace="~{layout/base :: nav(${user}, 'doctors', ${unreadCount})}"></th:block><main id="main" class="page">
+    <div class="stack">
 
       <div class="alert alert-success" th:if="${successMsg}" th:text="${successMsg}"></div>
       <div class="alert alert-error" th:if="${errorMsg}" th:text="${errorMsg}"></div>
 
       <div class="page-header">
         <div>
-          <h1><i class="las la-calendar-alt"></i> Doctor Schedule</h1>
-          <p th:text="${doctor.name + ' · ' + doctor.specialization}">Doctor name · Specialization</p>
+          <h1><i class="fas fa-calendar-days"></i> Doctor Schedule</h1>
+          <p th:with="hours=${@environment.getProperty('clinic.operating-hours')}">
+            <span th:text="${doctor.name + ' · ' + doctor.specialization}">Doctor name · Specialization</span>
+            <span th:if="${hours != null and !hours.isBlank()}" th:text="| · Clinic hours ${hours}|"></span>
+          </p>
         </div>
         <a class="btn btn-secondary" th:href="@{/admin/doctors}">
-          <i class="las la-arrow-left"></i> Back to Doctors
+          <i class="fas fa-arrow-left"></i> Back to Doctors
         </a>
       </div>
 
-      <div class="card" style="margin-bottom:24px">
+      <div class="card">
         <div class="card-header">
-          <h2><i class="las la-plus-circle"></i> Add Availability</h2>
+          <h2><i class="fas fa-circle-plus"></i> Add Availability</h2>
         </div>
-        <form th:action="@{/admin/doctors/{id}/schedules/create(id=${doctor.id})}" method="post"
-              style="padding:20px;display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:16px;align-items:end">
+        <form class="stack form-narrow card-body" th:action="@{/admin/doctors/{id}/schedules/create(id=${doctor.id})}" method="post"
+             >
           <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
-          <div class="form-group" style="margin:0">
-            <label class="form-label" for="schedule-day">Day</label>
-            <select id="schedule-day" class="form-control" name="dayOfWeek" required>
+          <div class="field">
+            <label class="field-label" for="schedule-day">Day</label>
+            <select id="schedule-day" class="select" name="dayOfWeek" required>
               <option value="" selected disabled>Select a day</option>
               <option th:each="day : ${daysOfWeek}" th:value="${day}" th:text="${day}">MONDAY</option>
             </select>
           </div>
-          <div class="form-group" style="margin:0">
-            <label class="form-label" for="schedule-start">Start time</label>
-            <input id="schedule-start" class="form-control" type="time" name="startTime" required/>
+          <div class="field">
+            <label class="field-label" for="schedule-start">Start time</label>
+            <input id="schedule-start" class="input" type="time" name="startTime" required/>
           </div>
-          <div class="form-group" style="margin:0">
-            <label class="form-label" for="schedule-end">End time</label>
-            <input id="schedule-end" class="form-control" type="time" name="endTime" required/>
+          <div class="field">
+            <label class="field-label" for="schedule-end">End time</label>
+            <input id="schedule-end" class="input" type="time" name="endTime" required/>
           </div>
-          <div class="form-group" style="margin:0">
-            <label class="form-label" for="schedule-quota">Patients per time range</label>
-            <input id="schedule-quota" class="form-control" type="number" name="quota" min="1" max="500" value="10" required/>
+          <div class="field">
+            <label class="field-label" for="schedule-quota">Patients per time range</label>
+            <input id="schedule-quota" class="input" type="number" name="quota" min="1" max="500" th:value="${defaultQuota}" required/>
+            <span class="field-hint">Maximum 500 patients for this weekday and time range.</span>
           </div>
-          <button class="btn btn-primary" type="submit"><i class="las la-plus"></i> Add Schedule</button>
+          <button class="btn btn-primary" type="submit"><i class="fas fa-plus"></i> Add Schedule</button>
         </form>
       </div>
 
+      <section th:unless="${scheduledDays.isEmpty()}" class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">Copy hours</h2>
+            <p class="text-muted">Reuse a day's time ranges on other weekdays.</p>
+          </div>
+        </div>
+        <form class="stack form-narrow card-body" th:action="@{/admin/doctors/{id}/schedules/copy(id=${doctor.id})}" method="post">
+          <div class="field">
+            <label class="field-label" for="copy-source-day">Copy from</label>
+            <select id="copy-source-day" class="select" name="sourceDay" required>
+              <option value="" selected disabled>Select a day</option>
+              <option th:each="day : ${scheduledDays}" th:value="${day}" th:text="${day}">MONDAY</option>
+            </select>
+          </div>
+          <fieldset class="schedule-copy-days" aria-describedby="copy-hours-hint">
+            <legend class="field-label">Copy to</legend>
+            <div class="cluster">
+              <label th:each="day : ${daysOfWeek}" class="schedule-day-option" th:for="|copy-to-${day}|">
+                <input th:id="|copy-to-${day}|" type="checkbox" name="destinationDays" th:value="${day}"/>
+                <span th:text="${day}">TUESDAY</span>
+              </label>
+            </div>
+            <p class="field-hint" id="copy-hours-hint"
+               th:text="|Choose one or more days other than the source. New time ranges use the default quota of ${defaultQuota}.|"></p>
+          </fieldset>
+          <button class="btn btn-primary" type="submit"><i class="fas fa-copy" aria-hidden="true"></i> Copy hours</button>
+        </form>
+      </section>
+
       <div class="card">
         <div th:if="${schedules.isEmpty()}" class="empty-state">
-          <div class="empty-state-icon"><i class="las la-calendar-times"></i></div>
+          <div class="empty-state-symbol"><i class="fas fa-calendar-xmark"></i></div>
           <h3>No schedule yet</h3>
           <p>Add the doctor's weekly availability above.</p>
         </div>
-        <div th:if="${!schedules.isEmpty()}" class="table-wrapper">
-          <table>
+        <div th:if="${!schedules.isEmpty()}" class="table-wrap">
+          <table class="table table--cards">
             <thead>
               <tr><th>Day</th><th>Start</th><th>End</th><th>Patients per time range</th><th>Actions</th></tr>
             </thead>
             <tbody>
               <tr th:each="schedule : ${schedules}">
-                <td th:text="${schedule.dayOfWeek}">MONDAY</td>
-                <td th:text="${schedule.startTime}">09:00</td>
-                <td th:text="${schedule.endTime}">17:00</td>
-                <td>
+                <td data-label="Day" th:text="${schedule.dayOfWeek}">MONDAY</td>
+                <td data-label="Start" th:text="${schedule.startTime}">09:00</td>
+                <td data-label="End" th:text="${schedule.endTime}">17:00</td>
+                <td data-label="Patients per time range">
                   <form th:action="@{/admin/doctors/{id}/schedules/{scheduleId}/quota(id=${doctor.id},scheduleId=${schedule.id})}"
-                        method="post" style="display:flex;gap:6px;align-items:center">
+                        method="post" class="inline-edit">
                     <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
-                    <input class="form-control" type="number" name="quota" min="1" max="500" required
-                           th:value="${schedule.quota}" style="width:100px" aria-label="Patients per time range"/>
-                    <button class="btn btn-outline btn-sm" type="submit">Save</button>
+                    <input class="input quota-input" type="number" name="quota" min="1" max="500" required
+                           th:value="${schedule.quota}" aria-label="Patients per time range"/>
+                    <button class="btn btn-secondary btn-icon-only btn-sm" type="submit" aria-label="Save schedule quota" title="Save quota"><i class="fas fa-floppy-disk" aria-hidden="true"></i></button>
                   </form>
                 </td>
-                <td class="td-actions">
-                  <form th:action="@{/admin/doctors/{id}/schedules/{scheduleId}/delete(id=${doctor.id},scheduleId=${schedule.id})}"
-                        method="post" onsubmit="return confirm('Delete this schedule?')">
-                    <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
-                    <button class="btn btn-danger btn-sm" type="submit">Delete</button>
-                  </form>
+                <td data-label="Actions" class="action-cell">
+                  <div class="cluster">
+                    <button class="btn btn-secondary btn-sm" type="button"
+                            th:attr="data-modal-open=|edit-schedule-${schedule.id}|,aria-controls=|edit-schedule-${schedule.id}|"
+                            aria-haspopup="dialog">
+                      <i class="fas fa-pen" aria-hidden="true"></i> Edit
+                    </button>
+                    <form th:action="@{/admin/doctors/{id}/schedules/{scheduleId}/delete(id=${doctor.id},scheduleId=${schedule.id})}"
+                          method="post" data-confirm="Delete this doctor’s schedule? Existing appointments will keep their saved date and time.">
+                      <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                      <button class="btn btn-danger btn-icon-only btn-sm" type="submit" aria-label="Delete schedule" title="Delete schedule"><i class="fas fa-trash-can" aria-hidden="true"></i></button>
+                    </form>
+                  </div>
                 </td>
               </tr>
             </tbody>
@@ -99,8 +134,40 @@
         </div>
       </div>
 
-    </main>
-  </div>
+      <div th:each="schedule : ${schedules}" class="modal-overlay" th:id="|edit-schedule-${schedule.id}|"
+           data-modal-dismiss aria-hidden="true">
+        <div class="modal" role="dialog" aria-modal="true" th:attr="aria-labelledby=|edit-schedule-title-${schedule.id}|">
+          <h2 class="modal-title" th:id="|edit-schedule-title-${schedule.id}|">Edit schedule</h2>
+          <form class="stack" method="post"
+                th:action="@{/admin/doctors/{id}/schedules/{scheduleId}/edit(id=${doctor.id},scheduleId=${schedule.id})}">
+            <div class="field">
+              <label th:for="|edit-day-${schedule.id}|">Day</label>
+              <select class="select" th:id="|edit-day-${schedule.id}|" name="dayOfWeek" required>
+                <option th:each="day : ${daysOfWeek}" th:value="${day}" th:text="${day}"
+                        th:selected="${day == schedule.dayOfWeek}">MONDAY</option>
+              </select>
+            </div>
+            <div class="field">
+              <label th:for="|edit-start-${schedule.id}|">Start time</label>
+              <input class="input" type="time" step="1" th:id="|edit-start-${schedule.id}|" name="startTime"
+                     th:value="${schedule.startTime}" required/>
+            </div>
+            <div class="field">
+              <label th:for="|edit-end-${schedule.id}|">End time</label>
+              <input class="input" type="time" step="1" th:id="|edit-end-${schedule.id}|" name="endTime"
+                     th:value="${schedule.endTime}" required/>
+            </div>
+            <div class="modal-footer">
+              <button class="btn btn-secondary" type="button"
+                      th:attr="data-modal-close=|edit-schedule-${schedule.id}|">Cancel</button>
+              <button class="btn btn-primary" type="submit">Save changes</button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+    </div>
+  </main>
 </div>
 <th:block th:insert="~{layout/base :: scripts}"></th:block>
 </body>

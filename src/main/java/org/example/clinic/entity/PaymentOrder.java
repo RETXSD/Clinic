@@ -30,4 +30,9 @@ public class PaymentOrder {
     private LocalDateTime paidAt;
     private List<PaymentOrderItem> items;
     private PaymentAttempt latestAttempt;
+
+    public boolean isPaidInCash() {
+        return status == CommerceOrderStatus.PAID && latestAttempt != null
+                && "cash".equals(latestAttempt.getPaymentType());
+    }
 }

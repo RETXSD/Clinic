@@ -8,61 +8,58 @@
   <link rel="stylesheet" th:href="@{/css/clinic.css}"/>
 </head>
 <body>
-<div class="app-layout">
-  <th:block th:insert="~{layout/base :: sidebar(${user}, 'doctors', ${unreadCount})}"></th:block>
-  <div class="main-content">
-    <th:block th:insert="~{layout/base :: topbar('Doctor Time Off', ${unreadCount})}"></th:block>
-    <main class="page-content">
+<div class="app-shell"><th:block th:replace="~{layout/base :: nav(${user}, 'doctors', ${unreadCount})}"></th:block><main id="main" class="page">
+    <div class="stack">
       <div class="alert alert-success" th:if="${successMsg}" th:text="${successMsg}"></div>
       <div class="alert alert-error" th:if="${errorMsg}" th:text="${errorMsg}"></div>
       <div class="page-header">
         <div>
-          <h1><i class="las la-calendar-times"></i> Doctor Time Off</h1>
+          <h1><i class="fas fa-calendar-xmark"></i> Doctor Time Off</h1>
           <p th:text="${doctor.name + ' · ' + doctor.specialization}">Doctor name · Specialization</p>
         </div>
-        <a class="btn btn-secondary" th:href="@{/admin/doctors}"><i class="las la-arrow-left"></i> Back to Doctors</a>
+        <a class="btn btn-secondary" th:href="@{/admin/doctors}"><i class="fas fa-arrow-left"></i> Back to Doctors</a>
       </div>
 
-      <div class="card" style="margin-bottom:24px">
-        <div class="card-header"><h2><i class="las la-plus-circle"></i> Add time off</h2></div>
-        <form th:action="@{/admin/doctors/{id}/time-off/create(id=${doctor.id})}" method="post"
-              style="padding:20px;display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:16px;align-items:end">
+      <div class="card">
+        <div class="card-header"><h2><i class="fas fa-circle-plus"></i> Add time off</h2></div>
+        <form class="stack form-narrow card-body" th:action="@{/admin/doctors/{id}/time-off/create(id=${doctor.id})}" method="post"
+             >
           <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
-          <div class="form-group" style="margin:0">
-            <label class="form-label" for="time-off-from">Start date</label>
-            <input id="time-off-from" class="form-control" type="date" name="date_from" required/>
+          <div class="field">
+            <label class="field-label" for="time-off-from">Start date</label>
+            <input id="time-off-from" class="input" type="date" name="date_from" required/>
           </div>
-          <div class="form-group" style="margin:0">
-            <label class="form-label" for="time-off-to">End date</label>
-            <input id="time-off-to" class="form-control" type="date" name="date_to" required/>
+          <div class="field">
+            <label class="field-label" for="time-off-to">End date</label>
+            <input id="time-off-to" class="input" type="date" name="date_to" required/>
           </div>
-          <div class="form-group" style="margin:0">
-            <label class="form-label" for="time-off-reason">Reason (optional)</label>
-            <input id="time-off-reason" class="form-control" type="text" name="reason" maxlength="160"/>
+          <div class="field">
+            <label class="field-label" for="time-off-reason">Reason (optional)</label>
+            <input id="time-off-reason" class="input" type="text" name="reason" maxlength="160"/>
           </div>
-          <button class="btn btn-primary" type="submit"><i class="las la-plus"></i> Save time off</button>
+          <button class="btn btn-primary" type="submit"><i class="fas fa-plus"></i> Save time off</button>
         </form>
       </div>
 
       <div class="card">
         <div class="card-header"><span class="card-title">Recorded time off</span></div>
         <div th:if="${timeOffPeriods.isEmpty()}" class="empty-state">
-          <div class="empty-state-icon"><i class="las la-calendar"></i></div>
+          <div class="empty-state-symbol"><i class="fas fa-calendar"></i></div>
           <h3>No time off recorded</h3>
         </div>
-        <div th:if="${!timeOffPeriods.isEmpty()}" class="table-wrapper">
-          <table>
+        <div th:if="${!timeOffPeriods.isEmpty()}" class="table-wrap">
+          <table class="table table--cards">
             <thead><tr><th>From</th><th>To</th><th>Reason</th><th>Actions</th></tr></thead>
             <tbody>
             <tr th:each="period : ${timeOffPeriods}">
-              <td th:text="${period.dateFrom}">2026-12-20</td>
-              <td th:text="${period.dateTo}">2026-12-21</td>
-              <td th:text="${period.reason ?: '—'}">—</td>
-              <td>
+              <td data-label="From" th:text="${period.dateFrom}">2026-12-20</td>
+              <td data-label="To" th:text="${period.dateTo}">2026-12-21</td>
+              <td data-label="Reason" th:text="${period.reason ?: '—'}">—</td>
+              <td data-label="Actions">
                 <form th:action="@{/admin/doctors/{id}/time-off/{timeOffId}/delete(id=${doctor.id},timeOffId=${period.id})}"
-                      method="post" onsubmit="return confirm('Delete this time off period? Existing reschedules will stay in place.')">
+                      method="post" data-confirm="Delete this time off period? Existing reschedules will stay in place.">
                   <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
-                  <button class="btn btn-danger btn-sm" type="submit">Delete</button>
+                  <button class="btn btn-danger btn-icon-only btn-sm" type="submit" aria-label="Delete time-off period" title="Delete time-off period"><i class="fas fa-trash-can" aria-hidden="true"></i></button>
                 </form>
               </td>
             </tr>
@@ -70,8 +67,8 @@
           </table>
         </div>
       </div>
-    </main>
-  </div>
+    </div>
+  </main>
 </div>
 <th:block th:insert="~{layout/base :: scripts}"></th:block>
 </body>

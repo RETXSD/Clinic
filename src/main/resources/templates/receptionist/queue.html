@@ -1,113 +1,76 @@
 <!DOCTYPE html>
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
-<head>
-  <meta charset="UTF-8"/>
-  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-  <meta name="description" content="Patient Queue — ClinicIS"/>
-  <title>Patient Queue — ClinicIS</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com"/>
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous"/>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet"/>
-  <th:block th:replace="~{layout/base :: headLinks}"></th:block>
-  <link rel="stylesheet" th:href="@{/css/clinic.css}"/>
-</head>
-<body>
-<div class="app-layout">
-  <th:block th:insert="~{layout/base :: sidebar(${user}, 'queue', ${unreadCount})}"></th:block>
-  <div class="main-content">
-    <th:block th:insert="~{layout/base :: topbar('Patient Queue', ${unreadCount})}"></th:block>
-    <main class="page-content">
-      <div class="alert alert-success" th:if="${successMsg}" th:text="${successMsg}"></div>
-
-      <div class="page-header">
-        <div>
-          <h1><i class="las la-list-ol"></i> Patient Queue</h1>
-          <p>Manage today's calling order for each doctor</p>
+<head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><title>Patient Queue — ClinicIS</title><th:block th:replace="~{layout/base :: headLinks}"></th:block><link rel="stylesheet" th:href="@{/css/clinic.css}"/></head>
+<body><div class="app-shell"><th:block th:replace="~{layout/base :: nav(${user}, 'queue', ${unreadCount})}"></th:block><main id="main" class="page stack">
+  <div class="alert alert-success" th:if="${successMsg}" th:text="${successMsg}"></div><div class="alert alert-error" th:if="${errorMsg}" th:text="${errorMsg}"></div>
+  <header class="page-header">
+    <div><h1>Patient queue</h1><p>View all doctors for a date or select a doctor to see their calling order.</p></div>
+  </header>
+  <section class="card">
+    <div class="card-body">
+      <form class="filter-toolbar" method="get" th:action="@{/receptionist/queue}">
+        <div class="field">
+          <label for="queue-doctor">Doctor</label>
+          <select id="queue-doctor" name="doctorId" class="select">
+            <option value="" th:selected="${selectedDoctorId == null}">All doctors</option>
+            <option th:each="d : ${doctors}" th:value="${d.id}" th:selected="${selectedDoctorId == d.id}"
+                    th:text="${d.active ? d.name : d.name + ' (inactive)'}">Doctor</option>
+          </select>
         </div>
-      </div>
-
-      <!-- Filter card -->
-      <div class="card" style="margin-bottom:20px">
-        <div class="card-body">
-          <form method="get" th:action="@{/receptionist/queue}"
-                style="display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap">
-            <div class="form-group" style="margin:0;flex:1;min-width:180px">
-              <label class="form-label">Doctor</label>
-              <select name="doctorId" class="form-control">
-                <option value="">— Select Doctor —</option>
-                <option th:each="d : ${doctors}" th:value="${d.id}"
-                        th:selected="${selectedDoctorId == d.id}" th:text="${d.name}">Dr.</option>
-              </select>
-            </div>
-            <div class="form-group" style="margin:0;flex:1;min-width:160px">
-              <label class="form-label">Date</label>
-              <input type="date" name="date" class="form-control" th:value="${queryDate}"/>
-            </div>
-             <button type="submit" class="btn btn-primary"><i class="las la-search"></i> View Queue</button>
-          </form>
+        <div class="field">
+          <label for="queue-date">Date</label>
+          <input id="queue-date" type="date" name="date" class="input" th:value="${queryDate}"/>
         </div>
-      </div>
-
-      <!-- Queue table -->
-      <div class="card">
-        <div class="card-header">
-          <span class="card-title"><i class="las la-list-ol"></i> Queue List</span>
-          <span class="badge badge-blue" th:if="${!queueList.isEmpty()}"
-                th:text="${queueList.size()} + ' patients'">0 patients</span>
-        </div>
-        <div th:if="${queueList.isEmpty()}" class="empty-state" style="padding:56px">
-          <div class="empty-state-icon"><i class="las la-list-ol"></i></div>
-          <h3>No queue entries</h3>
-          <p>Select a doctor and date to view the queue.</p>
-        </div>
-        <div th:if="${!queueList.isEmpty()}" class="table-wrapper">
-          <table>
-            <thead>
-              <tr>
-                <th>Queue #</th><th>Patient</th><th>Status</th><th>Called At</th><th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr th:each="q : ${queueList}">
-                <td>
-                  <span class="queue-number" th:text="${q.queueNumber}">1</span>
-                </td>
-                <td>
-                  <div class="d-flex">
-                    <div class="avatar" style="width:30px;height:30px;font-size:12px"
-                         th:text="${#strings.substring(q.patientName ?: 'P', 0, 1)}">P</div>
-                    <span th:text="${q.patientName ?: 'Appointment #' + q.appointmentId}">—</span>
-                  </div>
-                </td>
-                <td>
-                  <span class="badge"
-                        th:classappend="'badge-' + ${q.status.name().toLowerCase()}"
-                        th:text="${q.status}">WAITING</span>
-                </td>
-                <td th:text="${q.calledAt ?: '—'}">—</td>
-                <td class="td-actions">
-                  <form th:if="${q.status.name() == 'WAITING'}"
-                        th:action="@{/receptionist/queue/{id}/call(id=${q.id})}" method="post">
-                    <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
-                    <button class="btn btn-primary btn-sm"><i class="las la-volume-up"></i> Call</button>
-                  </form>
-                  <form th:if="${q.status.name() == 'CALLED'}"
-                        th:action="@{/receptionist/queue/{id}/done(id=${q.id})}" method="post">
-                    <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
-                    <button class="btn btn-success btn-sm"><i class="las la-check-circle"></i> Done</button>
-                  </form>
-                  <span th:if="${q.status.name() == 'DONE'}" class="text-muted" style="font-size:13px">
-                    Completed
-                  </span>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </main>
-  </div>
-</div>
-<th:block th:insert="~{layout/base :: scripts}"></th:block>
-</body>
-</html>
+        <button type="submit" class="btn btn-primary"><i class="fas fa-magnifying-glass" aria-hidden="true"></i> View queue</button>
+        <a th:if="${selectedDoctorId != null}" class="btn btn-secondary"
+           th:href="@{/receptionist/queue(date=${queryDate})}">All doctors</a>
+      </form>
+    </div>
+  </section>
+  <section class="card">
+    <div class="card-header">
+      <h2 class="card-title">Queue list</h2>
+      <span class="badge badge-info" th:if="${!queueList.isEmpty()}"
+            th:text="${queueList.size() == 1 ? '1 patient' : queueList.size() + ' patients'}">0 patients</span>
+    </div>
+    <div th:if="${queueList.isEmpty()}" class="empty-state">
+      <span class="empty-state-symbol"><i class="fas fa-list-ol" aria-hidden="true"></i></span>
+      <h3>No queue entries</h3>
+      <p th:text="${selectedDoctorId == null ? 'No patients are queued for this date.' : 'No patients are queued for this doctor on this date.'}"></p>
+    </div>
+    <div th:if="${!queueList.isEmpty()}" class="table-wrap">
+      <table class="table table--cards">
+        <thead><tr><th>Doctor</th><th class="numeric">Queue #</th><th>Patient</th><th>Status</th><th>Called at</th><th>Actions</th></tr></thead>
+        <tbody>
+          <tr th:each="q : ${queueList}" th:classappend="${q.status.name() == 'CALLED'} ? ' queue-row-current'">
+            <td data-label="Doctor">
+              <a th:if="${selectedDoctorId == null and q.doctorName != null}"
+                 th:href="@{/receptionist/queue(doctorId=${q.doctorId},date=${queryDate})}" th:text="${q.doctorName}">Doctor</a>
+              <span th:if="${selectedDoctorId != null or q.doctorName == null}"
+                    th:text="${q.doctorName ?: 'Doctor #' + q.doctorId}">Doctor</span>
+            </td>
+            <td data-label="Queue #" class="numeric"><span class="queue-number" th:text="${q.queueNumber}">1</span></td>
+            <td data-label="Patient" th:text="${q.patientName ?: 'Appointment #' + q.appointmentId}">Patient</td>
+            <td data-label="Status">
+              <span class="badge" th:classappend="'badge-' + ${q.status.name().toLowerCase()}" th:text="${q.status}">WAITING</span>
+            </td>
+            <td data-label="Called at" th:text="${q.calledAt ?: '—'}">—</td>
+            <td data-label="Actions" class="action-cell">
+              <form th:if="${q.status.name() == 'WAITING'}" th:action="@{/receptionist/queue/{id}/call(id=${q.id})}" method="post">
+                <input type="hidden" th:if="${selectedDoctorId != null}" name="doctorId" th:value="${selectedDoctorId}"/>
+                <input type="hidden" name="date" th:value="${queryDate}"/>
+                <button class="btn btn-primary btn-sm" type="submit" data-loading-label="Calling…"><i class="fas fa-volume-high" aria-hidden="true"></i> Call</button>
+              </form>
+              <form th:if="${q.status.name() == 'CALLED'}" th:action="@{/receptionist/queue/{id}/done(id=${q.id})}" method="post">
+                <input type="hidden" th:if="${selectedDoctorId != null}" name="doctorId" th:value="${selectedDoctorId}"/>
+                <input type="hidden" name="date" th:value="${queryDate}"/>
+                <button class="btn btn-success btn-sm" type="submit" data-loading-label="Saving…"><i class="fas fa-circle-check" aria-hidden="true"></i> Done</button>
+              </form>
+              <span th:if="${q.status.name() == 'DONE'}" class="text-muted">Completed</span>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</main></div><th:block th:insert="~{layout/base :: scripts}"></th:block></body></html>

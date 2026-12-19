@@ -1,5 +1,12 @@
 server:
   port: ${PORT:8081}
+  servlet:
+    session:
+      timeout: 30m
+      cookie:
+        same-site: Lax
+        http-only: true
+        secure: ${SESSION_COOKIE_SECURE:false}
 
 spring:
   config:
@@ -30,7 +37,11 @@ spring:
 
 clinic:
   timezone: ${CLINIC_TIMEZONE:Asia/Jakarta}
+  # Public opening hours shown in clinic-local time.
+  operating-hours: "${CLINIC_OPERATING_HOURS:08:00–22:00}"
   security:
+    # Use the same secret across restarts and instances to keep three-day logins valid.
+    remember-me-key: ${CLINIC_REMEMBER_ME_KEY:}
     login:
       max-attempts: ${CLINIC_SECURITY_LOGIN_MAX_ATTEMPTS:5}
       max-attempts-per-ip: ${CLINIC_SECURITY_LOGIN_MAX_ATTEMPTS_PER_IP:30}

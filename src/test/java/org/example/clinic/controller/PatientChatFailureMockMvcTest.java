@@ -9,6 +9,7 @@ import org.example.clinic.security.ClinicPrincipal;
 import org.example.clinic.service.AssistantAnswer;
 import org.example.clinic.service.ChatRateLimitService;
 import org.example.clinic.service.ClinicOfferingService;
+import org.example.clinic.service.ClinicUserDetailsService;
 import org.example.clinic.service.DeepSeekChatService;
 import org.example.clinic.service.LoginAttemptService;
 import org.junit.jupiter.api.BeforeEach;
@@ -46,6 +47,9 @@ class PatientChatFailureMockMvcTest {
 
     @Autowired
     private MockMvc mockMvc;
+
+    @MockBean
+    private ClinicUserDetailsService userDetailsService;
 
     @MockBean
     private DeepSeekChatService chatService;
@@ -200,7 +204,6 @@ class PatientChatFailureMockMvcTest {
                 .type(AppointmentType.SPECIALIST)
                 .specialization(Specialization.CARDIOLOGY)
                 .price(new BigDecimal("100.00"))
-                .durationMinutes(30)
                 .active(active)
                 .build();
     }

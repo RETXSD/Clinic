@@ -69,6 +69,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 
 @WebMvcTest(controllers = {
         AdminController.class,
+        PaymentCallbackAuditController.class,
         ClinicOfferingController.class,
         DoctorController.class,
         PatientController.class,
@@ -96,6 +97,10 @@ class PermissionMatrixMockMvcTest {
             endpoint("admin schedule create", "/admin/doctors/1/schedules/create", "SCHEDULE_MANAGE", Role.ADMIN,
                     fields("dayOfWeek", "MONDAY", "startTime", "09:00", "endTime", "10:00", "quota", "10")),
             endpoint("admin schedule quota", "/admin/doctors/1/schedules/1/quota", "SCHEDULE_MANAGE", Role.ADMIN, fields("quota", "10")),
+            endpoint("admin schedule edit", "/admin/doctors/1/schedules/1/edit", "SCHEDULE_MANAGE", Role.ADMIN,
+                    fields("dayOfWeek", "MONDAY", "startTime", "08:00", "endTime", "12:00")),
+            endpoint("admin schedule copy", "/admin/doctors/1/schedules/copy", "SCHEDULE_MANAGE", Role.ADMIN,
+                    fields("sourceDay", "MONDAY", "destinationDays", "TUESDAY")),
             endpoint("admin schedule delete", "/admin/doctors/1/schedules/1/delete", "SCHEDULE_MANAGE", Role.ADMIN, Map.of()),
             endpoint("admin time off page", "/admin/doctors/1/time-off", "TIME_OFF_MANAGE", Role.ADMIN, Map.of(), "GET"),
             endpoint("admin time off create", "/admin/doctors/1/time-off/create", "TIME_OFF_MANAGE", Role.ADMIN,
@@ -106,17 +111,22 @@ class PermissionMatrixMockMvcTest {
             endpoint("admin medicine delete", "/admin/medicines/1/delete", "MEDICINE_MANAGE", Role.ADMIN, Map.of()),
             endpoint("admin medicine stock", "/admin/medicines/1/stock", "MEDICINE_MANAGE", Role.ADMIN, fields("stock", "10")),
             endpoint("admin service create", "/admin/services/new", "SERVICE_MANAGE", Role.ADMIN,
-                    fields("code", "TEST-SVC", "name", "Test service", "type", "SPECIALIST", "specialization", "GENERAL", "price", "1000", "durationMinutes", "30")),
+                    fields("code", "TEST-SVC", "name", "Test service", "type", "SPECIALIST", "specialization", "GENERAL", "price", "1000")),
             endpoint("admin service edit", "/admin/services/1/edit", "SERVICE_MANAGE", Role.ADMIN,
-                    fields("code", "TEST-SVC", "name", "Test service", "type", "SPECIALIST", "specialization", "GENERAL", "price", "1000", "durationMinutes", "30")),
+                    fields("code", "TEST-SVC", "name", "Test service", "type", "SPECIALIST", "specialization", "GENERAL", "price", "1000")),
             endpoint("admin service price", "/admin/services/1/price", "SERVICE_PRICE_EDIT", Role.ADMIN, fields("price", "2000")),
             endpoint("admin service toggle", "/admin/services/1/toggle", "SERVICE_MANAGE", Role.ADMIN, fields("active", "true")),
+            endpoint("admin payment callback audit", "/admin/payment-callbacks", "PAYMENT_AUDIT_VIEW", Role.ADMIN, Map.of(), "GET"),
+            endpoint("admin doctor schedules page", "/admin/doctors/1/schedules", "SCHEDULE_MANAGE", Role.ADMIN, Map.of(), "GET"),
+            endpoint("admin service edit page", "/admin/services/1/edit", "SERVICE_MANAGE", Role.ADMIN, Map.of(), "GET"),
+            endpoint("reception doctor appointments page", "/receptionist/appointments/doctor/1", "APPOINTMENT_CANCEL_ANY", Role.RECEPTIONIST, Map.of(), "GET"),
             endpoint("reception appointment cancel", "/receptionist/appointments/1/cancel", "APPOINTMENT_CANCEL_ANY + access.canCancelAppointment", Role.RECEPTIONIST, Map.of()),
             endpoint("reception refund done", "/receptionist/transactions/1/refund-done", "REFUND_PROCESS + access.canProcessRefund", Role.RECEPTIONIST, Map.of()),
             endpoint("reception queue call", "/receptionist/queue/1/call", "QUEUE_MANAGE", Role.RECEPTIONIST, Map.of()),
             endpoint("reception queue done", "/receptionist/queue/1/done", "QUEUE_MANAGE", Role.RECEPTIONIST, Map.of()),
             endpoint("reception prescription invoice", "/receptionist/prescriptions/1/invoice", "PRESCRIPTION_PROCESS", Role.RECEPTIONIST, Map.of()),
             endpoint("reception prescription handover", "/receptionist/prescriptions/1/handover", "PRESCRIPTION_PROCESS", Role.RECEPTIONIST, Map.of()),
+            endpoint("reception prescription cash", "/receptionist/prescriptions/1/cash", "PRESCRIPTION_PROCESS", Role.RECEPTIONIST, Map.of()),
             endpoint("reception profile update", "/receptionist/profile", "PROFILE_EDIT_OWN", Role.RECEPTIONIST, profileFields("receptionist@example.invalid")),
             endpoint("doctor record page", "/doctor/appointments/1/record", "RECORD_WRITE_ASSIGNED + access.canAccessRecord", Role.DOCTOR, Map.of(), "GET"),
             endpoint("doctor record save", "/doctor/appointments/1/record", "RECORD_WRITE_ASSIGNED + access.canAccessRecord", Role.DOCTOR,
@@ -152,6 +162,7 @@ class PermissionMatrixMockMvcTest {
     @MockBean private BookableSlotService bookableSlotService;
     @MockBean private MedicalRecordService medicalRecordService;
     @MockBean private PaymentOrderService paymentOrderService;
+    @MockBean private org.example.clinic.service.PaymentCallbackQueryService paymentCallbackQueryService;
     @MockBean private TransactionService transactionService;
     @MockBean private QueueService queueService;
     @MockBean private DeepSeekChatService deepSeekChatService;
@@ -188,6 +199,7 @@ class PermissionMatrixMockMvcTest {
         lenient().when(paymentOrderService.findOrderIfPresent(ORDER_ID)).thenReturn(Optional.of(
                 PaymentOrder.builder().id(ORDER_ID).patientId(PATIENT_ID).build()));
         lenient().when(paymentOrderService.isConfigured()).thenReturn(true);
+        lenient().when(paymentCallbackQueryService.findLatest()).thenReturn(List.of());
         lenient().when(paymentOrderService.checkoutUrl(ORDER_ID, PATIENT_ID)).thenReturn("https://checkout.example.invalid");
         lenient().when(appointmentBookingService.book(any(Appointment.class), eq(22), eq(BOOKING_DATE)))
                 .thenReturn(PaymentOrder.builder().id(ORDER_ID).build());
@@ -242,7 +254,7 @@ class PermissionMatrixMockMvcTest {
     private ClinicOffering offering() {
         return ClinicOffering.builder().id(1).code("TEST-SVC").name("Test service")
                 .type(AppointmentType.SPECIALIST).specialization(Specialization.GENERAL)
-                .price(new BigDecimal("1000")).durationMinutes(30).active(true).build();
+                .price(new BigDecimal("1000")).active(true).build();
     }
 
     private static Role roleFromEmail(String email) {

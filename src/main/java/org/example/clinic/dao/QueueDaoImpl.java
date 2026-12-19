@@ -20,6 +20,14 @@ import java.util.Optional;
 @Repository
 public class QueueDaoImpl implements QueueDao {
 
+    private static final String QUEUE_WITH_NAMES = """
+            SELECT q.*, u.name AS patient_name, d.name AS doctor_name
+            FROM queue q
+            JOIN appointments a ON a.id = q.appointment_id
+            JOIN users u ON u.id = a.patient_id
+            LEFT JOIN doctors d ON d.id = q.doctor_id
+            """;
+
     private final JdbcTemplate jdbc;
 
     public QueueDaoImpl(DataSource dataSource) {
@@ -37,6 +45,13 @@ public class QueueDaoImpl implements QueueDao {
                 .calledAt(calledAt != null ? calledAt.toLocalDateTime() : null)
                 .status(QueueStatus.valueOf(rs.getString("status")))
                 .build();
+    };
+
+    private final RowMapper<Queue> queueListMapper = (rs, rowNum) -> {
+        Queue entry = rowMapper.mapRow(rs, rowNum);
+        entry.setPatientName(rs.getString("patient_name"));
+        entry.setDoctorName(rs.getString("doctor_name"));
+        return entry;
     };
 
     @Override
@@ -85,9 +100,19 @@ public class QueueDaoImpl implements QueueDao {
     }
 
     @Override
+    public List<Queue> findByDate(LocalDate date) {
+        return jdbc.query(QUEUE_WITH_NAMES + """
+                WHERE q.queue_date = ?
+                ORDER BY d.name, q.doctor_id, q.queue_number
+                """, queueListMapper, Date.valueOf(date));
+    }
+
+    @Override
     public List<Queue> findByDoctorAndDate(Integer doctorId, LocalDate date) {
-        String sql = "SELECT * FROM queue WHERE doctor_id=? AND queue_date=? ORDER BY queue_number ASC";
-        return jdbc.query(sql, rowMapper, doctorId, Date.valueOf(date));
+        return jdbc.query(QUEUE_WITH_NAMES + """
+                WHERE q.doctor_id = ? AND q.queue_date = ?
+                ORDER BY q.queue_number
+                """, queueListMapper, doctorId, Date.valueOf(date));
     }
 
     @Override

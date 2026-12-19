@@ -1,75 +1,101 @@
 <!DOCTYPE html>
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
 <head>
-  <meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Book Appointment — ClinicIS</title>
   <th:block th:replace="~{layout/base :: headLinks}"></th:block>
   <link rel="stylesheet" th:href="@{/css/clinic.css}"/>
 </head>
 <body>
-<div class="app-layout">
-  <th:block th:insert="~{layout/base :: sidebar(${user}, 'book', ${unreadCount})}"></th:block>
-  <div class="main-content">
-    <th:block th:insert="~{layout/base :: topbar('Book Appointment', ${unreadCount})}"></th:block>
-    <main class="page-content">
-      <div class="alert alert-error" th:if="${errorMsg}" th:text="${errorMsg}"></div>
-      <div class="page-header">
-        <div><h1><i class="las la-calendar-plus"></i> Book an appointment</h1><p>Select a service and an available time slot.</p></div>
-        <a th:href="@{/patient/appointments}" class="btn btn-secondary">Back</a>
-      </div>
-      <div class="alert alert-info" th:if="${selectedOffering == null}" style="margin-bottom:20px">
-        Choose a service to see available times with doctors who provide it.
-      </div>
+<div class="app-shell">
+  <th:block th:replace="~{layout/base :: nav(${user}, 'book', ${unreadCount})}"></th:block>
+  <main id="main" class="page">
+    <div class="stack">
+      <th:block th:replace="~{patient/fragments/sandbox-payment-notice :: notice}"></th:block>
+      <div class="alert alert-danger" role="alert" th:if="${errorMsg}" th:text="${errorMsg}"></div>
+      <header class="page-header">
+        <div>
+          <h1>Book an appointment</h1>
+          <p th:with="hours=${@environment.getProperty('clinic.operating-hours')}">
+            Select a service, then choose an available time with a doctor.
+            <span th:if="${hours != null and !hours.isBlank()}" th:text="|Clinic hours ${hours} (local time).|"></span>
+          </p>
+        </div>
+        <a th:href="@{/patient/appointments}" class="btn btn-secondary btn-sm">My appointments</a>
+      </header>
 
-      <div class="card" style="max-width:760px;margin-bottom:22px">
+      <section class="card" aria-labelledby="service-step-title">
+        <div class="card-header">
+          <div class="step-heading"><span class="step-number">1</span><h2 class="card-title" id="service-step-title">Choose a service</h2></div>
+          <span class="badge badge-info" th:if="${selectedOffering != null}">Selected</span>
+        </div>
         <div class="card-body">
-          <form th:action="@{/patient/appointments/book}" method="get"
-                style="display:flex;gap:12px;align-items:end;flex-wrap:wrap">
-            <div class="form-group" style="margin:0;min-width:280px;flex:1">
-              <label class="form-label" for="offeringId">Service</label>
-              <select id="offeringId" name="offeringId" class="form-control" required>
+          <form class="field service-picker-form" th:action="@{/patient/appointments/book}" method="get">
+            <label for="offeringId">Service</label>
+            <div class="service-picker-controls">
+              <select id="offeringId" name="offeringId" class="select" required aria-describedby="service-hint">
                 <option value="">Select a service</option>
                 <option th:each="service : ${offerings}" th:value="${service.id}"
                         th:selected="${selectedOffering != null and service.id == selectedOffering.id}"
-                        th:text="${service.name + (service.specialization != null ? ' · ' + service.specialization : '') + ' · Rp ' + #numbers.formatDecimal(service.price, 1, 'COMMA', 0, 'POINT') + ' · ' + service.durationMinutes + ' min'}">
+                        th:text="${service.name + (service.specialization != null ? ' · ' + service.specialization : '') + ' · Rp ' + #numbers.formatDecimal(service.price, 1, 'COMMA', 0, 'POINT')}">
                   Service
                 </option>
               </select>
+              <button class="btn btn-primary btn-md" type="submit">
+                <i class="fas fa-magnifying-glass" aria-hidden="true"></i> Show availability
+              </button>
             </div>
-            <button class="btn btn-outline" type="submit"><i class="las la-search"></i> Show availability</button>
+            <span class="field-hint" id="service-hint">Choose the service you want. Available doctors and times will appear below.</span>
           </form>
         </div>
-      </div>
+      </section>
 
-      <div class="card" style="max-width:760px">
-        <div class="card-header"><span class="card-title">Appointment request</span></div>
+      <section class="card" aria-labelledby="request-step-title">
+        <div class="card-header">
+          <div class="step-heading"><span class="step-number">2</span><h2 class="card-title" id="request-step-title">Appointment request</h2></div>
+          <span class="text-muted" th:if="${selectedOffering != null}" th:text="${selectedOffering.name}">Selected service</span>
+        </div>
         <div class="card-body">
-          <p th:if="${selectedOffering == null}" class="text-muted">Choose a service to see available times.</p>
-          <p th:if="${selectedOffering != null and slots.isEmpty()}" class="text-muted"
-             th:text="|No available times in the next ${horizonDays} days for this service.|">
-            No available times in the next 14 days for this service.
-          </p>
+          <div class="empty-state compact-empty-state" th:if="${selectedOffering == null}">
+            <div class="empty-state-symbol"><i class="fas fa-arrow-up" aria-hidden="true"></i></div>
+            <h3>Choose a service to see available times.</h3>
+            <p>Start with the service picker above.</p>
+          </div>
+          <div class="empty-state compact-empty-state" th:if="${selectedOffering != null and slots.isEmpty()}">
+            <div class="empty-state-symbol"><i class="fas fa-calendar-xmark" aria-hidden="true"></i></div>
+            <h3 th:text="|No available times in the next ${horizonDays} days for this service.|">
+              No available times in the next 14 days for this service.
+            </h3>
+            <p>Try another service or check back later.</p>
+          </div>
 
-          <form th:if="${selectedOffering != null and !slots.isEmpty()}"
+          <form class="stack" th:if="${selectedOffering != null and !slots.isEmpty()}"
                 th:action="@{/patient/appointments/book}" method="post">
             <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
             <input type="hidden" name="offeringId" th:value="${selectedOffering.id}"/>
+            <p class="field-hint slot-selection-hint">Select one available time. Full times cannot be selected.</p>
             <th:block th:replace="~{patient/fragments/slot-table :: slotTable(${slots})}"></th:block>
-            <div class="form-group">
-              <label class="form-label" for="notes">Notes for the clinic (optional)</label>
-              <textarea id="notes" name="notes" class="form-control" rows="3" maxlength="1000"
+            <div class="field">
+              <label for="notes">Notes for the clinic <span class="text-muted">(optional)</span></label>
+              <textarea id="notes" name="notes" class="textarea" rows="3" maxlength="1000"
                         placeholder="Brief symptoms or special requirements"></textarea>
             </div>
-            <div class="alert alert-info">After you send the request, you will go directly to Midtrans to pay. The appointment is confirmed after successful payment.</div>
-            <div style="display:flex;justify-content:flex-end;gap:10px">
-              <a th:href="@{/patient/appointments}" class="btn btn-secondary">Cancel</a>
-              <button class="btn btn-primary" type="submit"><i class="las la-paper-plane"></i> Book</button>
+            <div class="alert alert-info" role="status">
+              <i class="fas fa-circle-info" aria-hidden="true"></i>
+              After you send the request, you will go directly to Midtrans to pay. The appointment is confirmed after successful payment.
+            </div>
+            <div class="cluster form-actions">
+              <a th:href="@{/patient/appointments}" class="btn btn-secondary btn-md">Cancel</a>
+              <button class="btn btn-primary btn-md" type="submit">
+                <i class="fas fa-paper-plane" aria-hidden="true"></i> Book
+              </button>
             </div>
           </form>
         </div>
-      </div>
-    </main>
-  </div>
+      </section>
+    </div>
+  </main>
 </div>
 <th:block th:insert="~{layout/base :: scripts}"></th:block>
 </body>

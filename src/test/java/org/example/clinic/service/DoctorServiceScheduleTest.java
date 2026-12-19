@@ -28,6 +28,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -88,7 +89,7 @@ class DoctorServiceScheduleTest {
 
     @Test
     void acceptsAdjacentScheduleRanges() {
-        when(doctorDao.findById(DOCTOR_ID)).thenReturn(Optional.of(Doctor.builder().id(DOCTOR_ID).build()));
+        stubDoctorLock();
         when(scheduleDao.findByDoctorIdAndDay(DOCTOR_ID, DayOfWeek.MONDAY)).thenReturn(List.of(
                 schedule(1, DayOfWeek.MONDAY, "09:00", "10:00"),
                 schedule(2, DayOfWeek.MONDAY, "12:00", "13:00")));
@@ -103,7 +104,7 @@ class DoctorServiceScheduleTest {
 
     @Test
     void rejectsPartialScheduleOverlap() {
-        when(doctorDao.findById(DOCTOR_ID)).thenReturn(Optional.of(Doctor.builder().id(DOCTOR_ID).build()));
+        stubDoctorLock();
         when(scheduleDao.findByDoctorIdAndDay(DOCTOR_ID, DayOfWeek.MONDAY))
                 .thenReturn(List.of(schedule(1, DayOfWeek.MONDAY, "09:30", "10:30")));
 
@@ -117,7 +118,7 @@ class DoctorServiceScheduleTest {
 
     @Test
     void rejectsContainingOverlap() {
-        when(doctorDao.findById(DOCTOR_ID)).thenReturn(Optional.of(Doctor.builder().id(DOCTOR_ID).build()));
+        stubDoctorLock();
         when(scheduleDao.findByDoctorIdAndDay(DOCTOR_ID, DayOfWeek.MONDAY))
                 .thenReturn(List.of(schedule(1, DayOfWeek.MONDAY, "09:00", "10:00")));
 
@@ -132,7 +133,7 @@ class DoctorServiceScheduleTest {
     @ParameterizedTest
     @CsvSource({"10:00,10:00", "11:00,10:00"})
     void rejectsEndTimeThatIsNotAfterStartTime(String start, String end) {
-        when(doctorDao.findById(DOCTOR_ID)).thenReturn(Optional.of(Doctor.builder().id(DOCTOR_ID).build()));
+        stubDoctorLock();
 
         assertThatThrownBy(() -> doctorService.saveSchedule(
                 schedule(null, DayOfWeek.MONDAY, start, end)))
@@ -146,7 +147,7 @@ class DoctorServiceScheduleTest {
     @ParameterizedTest
     @ValueSource(ints = {1, 500})
     void acceptsQuotaAtBounds(int quota) {
-        when(doctorDao.findById(DOCTOR_ID)).thenReturn(Optional.of(Doctor.builder().id(DOCTOR_ID).build()));
+        stubDoctorLock();
         when(scheduleDao.findByDoctorIdAndDay(DOCTOR_ID, DayOfWeek.MONDAY)).thenReturn(List.of());
 
         doctorService.saveSchedule(scheduleWithQuota(null, DayOfWeek.MONDAY, "09:00", "10:00", quota));
@@ -158,7 +159,7 @@ class DoctorServiceScheduleTest {
     @org.junit.jupiter.params.provider.NullSource
     @ValueSource(ints = {0, 501})
     void rejectsQuotaOutsideBounds(Integer quota) {
-        when(doctorDao.findById(DOCTOR_ID)).thenReturn(Optional.of(Doctor.builder().id(DOCTOR_ID).build()));
+        stubDoctorLock();
 
         assertThatThrownBy(() -> doctorService.saveSchedule(
                 scheduleWithQuota(null, DayOfWeek.MONDAY, "09:00", "10:00", quota)))
@@ -171,7 +172,7 @@ class DoctorServiceScheduleTest {
 
     @Test
     void rejectsScheduleForUnknownDoctorWithNotFoundStatus() {
-        when(doctorDao.findById(DOCTOR_ID)).thenReturn(Optional.empty());
+        when(doctorDao.lockById(DOCTOR_ID)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> doctorService.saveSchedule(
                 schedule(null, DayOfWeek.MONDAY, "09:00", "10:00")))
@@ -282,6 +283,121 @@ class DoctorServiceScheduleTest {
                         exception -> assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
 
         verify(scheduleDao, never()).updateQuota(27, 20);
+    }
+
+    @Test
+    void editingHoursIgnoresTheCurrentRowAndPreservesItsQuota() {
+        DoctorSchedule current = scheduleWithQuota(27, DayOfWeek.MONDAY, "09:00", "12:00", 35);
+        stubEdit(current);
+        when(scheduleDao.findByDoctorIdAndDay(DOCTOR_ID, DayOfWeek.MONDAY))
+                .thenReturn(List.of(current, schedule(28, DayOfWeek.MONDAY, "12:00", "14:00")));
+
+        doctorService.updateScheduleHours(DOCTOR_ID, 27, DayOfWeek.MONDAY, LocalTime.of(8, 0), LocalTime.NOON);
+
+        verify(scheduleDao).update(scheduleWithQuota(27, DayOfWeek.MONDAY, "08:00", "12:00", 35));
+    }
+
+    @Test
+    void editingBlocksOverlapsOnTheDestinationDay() {
+        stubEdit(schedule(27, DayOfWeek.MONDAY, "09:00", "12:00"));
+        when(scheduleDao.findByDoctorIdAndDay(DOCTOR_ID, DayOfWeek.TUESDAY))
+                .thenReturn(List.of(schedule(28, DayOfWeek.TUESDAY, "11:00", "13:00")));
+
+        assertThatThrownBy(() -> doctorService.updateScheduleHours(
+                DOCTOR_ID, 27, DayOfWeek.TUESDAY, LocalTime.of(9, 0), LocalTime.NOON))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("overlaps");
+        verify(scheduleDao, never()).update(any());
+    }
+
+    @Test
+    void editingCannotMoveAnUpcomingAppointment() {
+        stubEdit(schedule(27, DayOfWeek.MONDAY, "09:00", "12:00"));
+        when(scheduleDao.countUpcomingAppointments(27, TODAY)).thenReturn(1L);
+
+        assertThatThrownBy(() -> doctorService.updateScheduleHours(
+                DOCTOR_ID, 27, DayOfWeek.TUESDAY, LocalTime.of(9, 0), LocalTime.NOON))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("upcoming appointments");
+        verify(scheduleDao, never()).update(any());
+    }
+
+    @Test
+    void editingDoesNotChangeAnOpenRescheduleOffer() {
+        stubEdit(schedule(27, DayOfWeek.MONDAY, "09:00", "12:00"));
+        when(scheduleDao.hasOpenRescheduleOffers(27, TODAY.atTime(8, 0))).thenReturn(true);
+
+        assertThatThrownBy(() -> doctorService.updateScheduleHours(
+                DOCTOR_ID, 27, DayOfWeek.TUESDAY, LocalTime.of(9, 0), LocalTime.NOON))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("open reschedule offers");
+        verify(scheduleDao, never()).update(any());
+    }
+
+    @Test
+    void editingAnotherDoctorsScheduleReturnsNotFound() {
+        when(scheduleDao.lockById(27)).thenReturn(Optional.of(
+                schedule(27, DayOfWeek.MONDAY, "09:00", "12:00", 99)));
+
+        assertThatThrownBy(() -> doctorService.updateScheduleHours(
+                DOCTOR_ID, 27, DayOfWeek.TUESDAY, LocalTime.of(9, 0), LocalTime.NOON))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        exception -> assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
+        verify(scheduleDao, never()).update(any());
+    }
+
+    @Test
+    void copiesHoursAcrossDaysWithDefaultQuotaAndSkipsExactMatches() {
+        stubDoctorLock();
+        when(scheduleDao.findByDoctorIdAndDay(DOCTOR_ID, DayOfWeek.MONDAY)).thenReturn(List.of(
+                scheduleWithQuota(3, DayOfWeek.MONDAY, "08:00", "12:00", 50),
+                scheduleWithQuota(4, DayOfWeek.MONDAY, "13:00", "17:30", 35)));
+        when(scheduleDao.findByDoctorIdAndDay(DOCTOR_ID, DayOfWeek.TUESDAY))
+                .thenReturn(List.of(scheduleWithQuota(5, DayOfWeek.TUESDAY, "08:00", "12:00", 20)));
+
+        int count = doctorService.copyScheduleHours(DOCTOR_ID, DayOfWeek.MONDAY,
+                List.of(DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY, DayOfWeek.TUESDAY));
+
+        ArgumentCaptor<DoctorSchedule> copies = ArgumentCaptor.forClass(DoctorSchedule.class);
+        verify(scheduleDao, times(3)).save(copies.capture());
+        assertThat(count).isEqualTo(3);
+        assertThat(copies.getAllValues()).containsExactly(
+                schedule(null, DayOfWeek.TUESDAY, "13:00", "17:30"),
+                schedule(null, DayOfWeek.WEDNESDAY, "08:00", "12:00"),
+                schedule(null, DayOfWeek.WEDNESDAY, "13:00", "17:30"));
+        verify(scheduleDao, never()).update(any());
+    }
+
+    @Test
+    void aConflictOnOneDayPreventsAnyCopy() {
+        stubDoctorLock();
+        when(scheduleDao.findByDoctorIdAndDay(DOCTOR_ID, DayOfWeek.MONDAY))
+                .thenReturn(List.of(schedule(2, DayOfWeek.MONDAY, "08:00", "12:00")));
+        when(scheduleDao.findByDoctorIdAndDay(DOCTOR_ID, DayOfWeek.TUESDAY)).thenReturn(List.of());
+        when(scheduleDao.findByDoctorIdAndDay(DOCTOR_ID, DayOfWeek.WEDNESDAY))
+                .thenReturn(List.of(schedule(3, DayOfWeek.WEDNESDAY, "11:00", "13:00")));
+
+        assertThatThrownBy(() -> doctorService.copyScheduleHours(DOCTOR_ID, DayOfWeek.MONDAY,
+                List.of(DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY)))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("overlaps", "WEDNESDAY");
+        verify(scheduleDao, never()).save(any());
+    }
+
+    @Test
+    void copyRejectsMissingDestinationsAndTheSourceAsADestination() {
+        stubDoctorLock();
+        assertThatThrownBy(() -> doctorService.copyScheduleHours(DOCTOR_ID, DayOfWeek.MONDAY, List.of()))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("at least one destination");
+        assertThatThrownBy(() -> doctorService.copyScheduleHours(DOCTOR_ID, DayOfWeek.MONDAY, List.of(DayOfWeek.MONDAY)))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("other than the source");
+        verify(scheduleDao, never()).save(any());
+    }
+
+    private void stubDoctorLock() {
+        when(doctorDao.lockById(DOCTOR_ID)).thenReturn(Optional.of(DOCTOR_ID));
+    }
+
+    private void stubEdit(DoctorSchedule schedule) {
+        when(scheduleDao.lockById(schedule.getId())).thenReturn(Optional.of(schedule));
+        when(clinicTime.nowDateTime()).thenReturn(TODAY.atTime(8, 0));
+        stubDoctorLock();
     }
 
     private DoctorSchedule schedule(Integer id, DayOfWeek day, String start, String end) {

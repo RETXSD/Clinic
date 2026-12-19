@@ -21,6 +21,7 @@ import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.Comparator;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -93,6 +94,10 @@ public class ReceptionistController {
                 .filter(a -> a.getDate().equals(today)).toList();
         List<Appointment> completedToday = appointmentService.findByStatus(AppointmentStatus.DONE).stream()
                 .filter(a -> a.getDate().equals(today)).toList();
+        List<Appointment> needsRescheduling = appointmentService.findByStatus(AppointmentStatus.PENDING_RESCHEDULE);
+        long refundsToProcess = paymentOrderService.findAllOrders().stream()
+                .filter(order -> order.getRefundStatus() == RefundStatus.REQUESTED)
+                .count();
         List<Appointment> todayConsultations = java.util.stream.Stream
                 .concat(confirmedToday.stream(), completedToday.stream())
                 .sorted(java.util.Comparator.comparing(Appointment::getTime))
@@ -105,6 +110,8 @@ public class ReceptionistController {
         model.addAttribute("completedConsultationCount", completedToday.size());
         model.addAttribute("todayConsultations", todayConsultations);
         model.addAttribute("pendingAppointments", pending);
+        model.addAttribute("needsReschedulingCount", needsRescheduling.size());
+        model.addAttribute("refundsToProcessCount", refundsToProcess);
         model.addAttribute("latestBookings", latestBookings());
         model.addAttribute("unreadCount", notificationService.countUnread(user.getId()));
         return "receptionist/dashboard";
@@ -165,6 +172,7 @@ public class ReceptionistController {
     }
 
     @GetMapping("/appointments/doctor/{doctorId}")
+    @PreAuthorize("hasAuthority('PERM_APPOINTMENT_CANCEL_ANY')")
     public String doctorAppointments(@PathVariable Integer doctorId,
                                      @RequestParam(required = false) String date,
                                      @AuthenticationPrincipal UserDetails ud,
@@ -215,12 +223,21 @@ public class ReceptionistController {
                         @RequestParam(required = false) String date,
                         Model model) {
         User user = currentUser(ud);
-        LocalDate queryDate = date != null ? LocalDate.parse(date) : clinicTime.today();
-        List<Doctor> doctors = doctorService.findAllActive();
+        LocalDate queryDate;
+        try {
+            queryDate = date == null || date.isBlank() ? clinicTime.today() : LocalDate.parse(date);
+        } catch (DateTimeParseException exception) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        }
+        // Inactive doctors can still have queue entries on earlier dates.
+        List<Doctor> doctors = doctorService.findAll();
+        if (doctorId != null && doctors.stream().noneMatch(doctor -> doctorId.equals(doctor.getId()))) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        }
 
         List<Queue> queueList = doctorId != null
                 ? queueService.findByDoctorAndDate(doctorId, queryDate)
-                : List.of();
+                : queueService.findByDate(queryDate);
 
         model.addAttribute("user", user);
         model.addAttribute("doctors", doctors);
@@ -233,17 +250,25 @@ public class ReceptionistController {
 
     @PostMapping("/queue/{id}/call")
     @PreAuthorize("hasAuthority('PERM_QUEUE_MANAGE')")
-    public String callNext(@PathVariable Integer id, RedirectAttributes redirect) {
+    public String callNext(@PathVariable Integer id, @RequestParam(required = false) Integer doctorId,
+                           @RequestParam(required = false) String date, RedirectAttributes redirect) {
         queueService.callNext(id);
         redirect.addFlashAttribute("successMsg", "Patient called.");
-        return "redirect:/receptionist/queue";
+        return redirectToQueue(redirect, doctorId, date);
     }
 
     @PostMapping("/queue/{id}/done")
     @PreAuthorize("hasAuthority('PERM_QUEUE_MANAGE')")
-    public String markDone(@PathVariable Integer id, RedirectAttributes redirect) {
+    public String markDone(@PathVariable Integer id, @RequestParam(required = false) Integer doctorId,
+                           @RequestParam(required = false) String date, RedirectAttributes redirect) {
         queueService.markDone(id);
         redirect.addFlashAttribute("successMsg", "Marked as done.");
+        return redirectToQueue(redirect, doctorId, date);
+    }
+
+    private String redirectToQueue(RedirectAttributes redirect, Integer doctorId, String date) {
+        if (doctorId != null) redirect.addAttribute("doctorId", doctorId);
+        if (date != null && !date.isBlank()) redirect.addAttribute("date", date);
         return "redirect:/receptionist/queue";
     }
 
@@ -306,6 +331,22 @@ public class ReceptionistController {
         } catch (Exception e) {
             redirect.addFlashAttribute("errorMsg",
                     FlashMessages.userMessage(e, log, FlashMessages.GENERIC_FALLBACK));
+        }
+        return "redirect:/receptionist/prescriptions";
+    }
+
+    @PostMapping("/prescriptions/{prescriptionId}/cash")
+    @PreAuthorize("hasAuthority('PERM_PRESCRIPTION_PROCESS')")
+    public String completeWithCash(@PathVariable Integer prescriptionId,
+                                   @AuthenticationPrincipal UserDetails ud,
+                                   RedirectAttributes redirect) {
+        try {
+            paymentOrderService.completePrescriptionWithCash(prescriptionId, currentUser(ud).getId());
+            redirect.addFlashAttribute("successMsg", "Cash payment recorded and prescription marked as handed over.");
+        } catch (SecurityException | ResponseStatusException e) {
+            throw e;
+        } catch (Exception e) {
+            redirect.addFlashAttribute("errorMsg", FlashMessages.userMessage(e, log, FlashMessages.GENERIC_FALLBACK));
         }
         return "redirect:/receptionist/prescriptions";
     }

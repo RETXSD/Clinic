@@ -12,6 +12,8 @@ import java.time.LocalTime;
 @NoArgsConstructor
 @AllArgsConstructor
 public class DoctorSchedule {
+    public static final int DEFAULT_QUOTA = 10;
+
     private Integer id;
     private Integer doctorId;
     private DayOfWeek dayOfWeek;

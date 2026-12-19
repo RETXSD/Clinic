@@ -36,6 +36,7 @@ public class DoctorController {
     private final ClinicTime clinicTime;
     private final DoctorService doctorService;
     private final AppointmentService appointmentService;
+    private final QueueService queueService;
     private final MedicalRecordService medicalRecordService;
     private final MedicineService medicineService;
     private final NotificationService notificationService;
@@ -44,6 +45,7 @@ public class DoctorController {
                             ClinicTime clinicTime,
                             DoctorService doctorService,
                             AppointmentService appointmentService,
+                            QueueService queueService,
                             MedicalRecordService medicalRecordService,
                             MedicineService medicineService,
                             NotificationService notificationService) {
@@ -51,6 +53,7 @@ public class DoctorController {
         this.clinicTime = clinicTime;
         this.doctorService = doctorService;
         this.appointmentService = appointmentService;
+        this.queueService = queueService;
         this.medicalRecordService = medicalRecordService;
         this.medicineService = medicineService;
         this.notificationService = notificationService;
@@ -78,10 +81,20 @@ public class DoctorController {
         long completedConsultationCount = todaysAppointments.stream()
                 .filter(a -> a.getStatus() == AppointmentStatus.DONE)
                 .count();
+        List<Queue> todayQueue = doctor != null
+                ? queueService.findByDoctorAndDate(doctor.getId(), today) : List.of();
+        Queue nextQueueEntry = todayQueue.stream()
+                .filter(entry -> entry.getStatus() == QueueStatus.WAITING)
+                .findFirst().orElse(null);
+        Appointment nextPatientAppointment = nextQueueEntry == null ? null : todaysAppointments.stream()
+                .filter(appointment -> appointment.getId().equals(nextQueueEntry.getAppointmentId()))
+                .findFirst().orElse(null);
 
         model.addAttribute("user", user);
         model.addAttribute("doctor", doctor);
         model.addAttribute("todaysAppointments", todaysAppointments);
+        model.addAttribute("todayQueue", todayQueue);
+        model.addAttribute("nextPatientAppointment", nextPatientAppointment);
         model.addAttribute("awaitingConsultationCount", awaitingConsultationCount);
         model.addAttribute("completedConsultationCount", completedConsultationCount);
         model.addAttribute("unreadCount", notificationService.countUnread(user.getId()));

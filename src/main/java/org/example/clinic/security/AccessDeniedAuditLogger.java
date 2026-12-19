@@ -54,7 +54,7 @@ public class AccessDeniedAuditLogger {
             if ("/admin/doctors/create".equals(path) || path.matches("/admin/doctors/\\d+/(toggle|delete)")) {
                 return "PERM_DOCTOR_MANAGE";
             }
-            if (path.matches("/admin/doctors/\\d+/schedules(/\\d+/(quota|delete)|/create)")) {
+            if (path.matches("/admin/doctors/\\d+/schedules(/\\d+/(quota|delete|edit)|/(create|copy))")) {
                 return "PERM_SCHEDULE_MANAGE";
             }
             if (path.matches("/admin/doctors/\\d+/time-off(/\\d+/delete|/create)")) {
@@ -68,7 +68,7 @@ public class AccessDeniedAuditLogger {
             if ("/doctor/profile".equals(path) || "/patient/profile".equals(path)
                     || "/receptionist/profile".equals(path)) return "PERM_PROFILE_EDIT_OWN";
             if (path.matches("/receptionist/queue/\\d+/(call|done)")) return "PERM_QUEUE_MANAGE";
-            if (path.matches("/receptionist/prescriptions/\\d+/(invoice|handover)")) {
+            if (path.matches("/receptionist/prescriptions/\\d+/(invoice|handover|cash)")) {
                 return "PERM_PRESCRIPTION_PROCESS";
             }
         }

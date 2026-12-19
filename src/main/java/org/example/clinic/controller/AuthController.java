@@ -1,10 +1,12 @@
 package org.example.clinic.controller;
 
 import jakarta.validation.Valid;
+import org.example.clinic.config.SecurityConfig;
 import org.example.clinic.controller.form.UserCreationForm;
 import org.example.clinic.controller.form.UserFormErrors;
 import org.example.clinic.service.UserService;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
@@ -25,15 +27,16 @@ public class AuthController {
 
     // ── Root redirect ─────────────────────────────────────────────────────────
     @GetMapping("/")
-    public String root() {
-        return "redirect:/login";
+    public String root(Authentication authentication) {
+        return authentication == null ? "redirect:/login" : "redirect:" + SecurityConfig.dashboardPath(authentication);
     }
 
     // ── Login ─────────────────────────────────────────────────────────────────
     @GetMapping("/login")
     public String loginPage(@RequestParam(required = false) String error,
                             @RequestParam(required = false) String logout,
-                            Model model) {
+                            Authentication authentication, Model model) {
+        if (authentication != null) return "redirect:" + SecurityConfig.dashboardPath(authentication);
         if (error != null)  model.addAttribute("errorMsg",  "Invalid email or password.");
         if (logout != null) model.addAttribute("logoutMsg", "You have been logged out.");
         return "auth/login";

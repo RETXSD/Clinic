@@ -1,35 +1,45 @@
 <!DOCTYPE html>
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
-<head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><title>Apotek — ClinicIS</title><th:block th:replace="~{layout/base :: headLinks}"></th:block><link rel="stylesheet" th:href="@{/css/clinic.css}"/></head>
-<body><div class="app-layout">
-  <th:block th:insert="~{layout/base :: sidebar(${user}, 'prescriptions', ${unreadCount})}"></th:block>
-  <div class="main-content"><th:block th:insert="~{layout/base :: topbar('Pharmacy', ${unreadCount})}"></th:block>
-    <main class="page-content">
-      <div class="alert alert-success" th:if="${successMsg}" th:text="${successMsg}"></div><div class="alert alert-error" th:if="${errorMsg}" th:text="${errorMsg}"></div>
-      <div class="page-header"><div><h1><i class="las la-prescription-bottle"></i> Pharmacy</h1><p>Review prescribed items, reserve stock, invoice the patient, then hand over paid medicine.</p></div></div>
-      <div class="card">
-        <div class="card-header"><span class="card-title"><i class="las la-pills"></i> Active prescriptions</span></div>
-        <div th:if="${prescriptions.isEmpty()}" class="empty-state" style="padding:48px"><div class="empty-state-icon"><i class="las la-pills"></i></div><h3>No active prescriptions</h3><p>Doctor prescriptions will appear here after the consultation is saved.</p></div>
-        <div th:if="${!prescriptions.isEmpty()}" class="table-wrapper"><table>
-          <thead><tr><th>Patient / date</th><th>Diagnosis</th><th>Medicine and directions</th><th>Status</th><th>Invoice</th><th>Action</th></tr></thead>
-          <tbody><tr th:each="p : ${prescriptions}">
-            <td><strong th:text="${p.patientName ?: 'Patient'}">Patient</strong><br/><span class="text-muted" th:text="${p.appointmentDate}">—</span></td>
-            <td th:text="${p.medicalRecord != null ? p.medicalRecord.diagnosis : '—'}">—</td>
-            <td><div th:each="item : ${p.items}" style="margin-bottom:6px"><strong th:text="${item.medicineName ?: 'Medicine #' + item.medicineId}">Medicine</strong><span th:text="' × ' + ${item.quantity} + ' ' + ${item.medicineUnit} + ' · ' + ${item.dosageInstructions}">—</span></div></td>
-            <td><span class="badge" th:text="${p.status}" th:classappend="${p.status.name() == 'READY_FOR_PICKUP'} ? ' badge-confirmed' : ' badge-waiting'">—</span></td>
-            <td th:if="${p.paymentOrder != null}"><span th:text="${p.paymentOrder.orderCode}">—</span><br/><strong th:text="'Rp ' + ${#numbers.formatDecimal(p.paymentOrder.totalAmount,1,'COMMA',0,'POINT')}">Rp 0</strong><br/><span class="text-muted" th:text="${p.paymentOrder.status}">—</span></td>
-            <td th:unless="${p.paymentOrder != null}" class="text-muted">Not created</td>
-            <td class="td-actions">
-              <form th:if="${p.status.name() == 'PENDING' or p.status.name() == 'READY_FOR_PAYMENT'}" th:action="@{/receptionist/prescriptions/{id}/invoice(id=${p.id})}" method="post">
-                <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/><button class="btn btn-primary btn-sm"><i class="las la-file-invoice-dollar"></i> <span th:text="${p.paymentOrder != null ? 'Recheck / retry' : 'Check stock & invoice'}">Invoice</span></button>
-              </form>
-              <form th:if="${p.status.name() == 'READY_FOR_PICKUP'}" th:action="@{/receptionist/prescriptions/{id}/handover(id=${p.id})}" method="post" onsubmit="return confirm('Confirm the medicine was handed to the patient?')">
-                <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/><button class="btn btn-success btn-sm"><i class="las la-check"></i> Mark handed over</button>
-              </form>
-            </td>
-          </tr></tbody>
-        </table></div>
-      </div>
-    </main>
-  </div>
-</div><th:block th:insert="~{layout/base :: scripts}"></th:block></body></html>
+<head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><title>Pharmacy — ClinicIS</title><th:block th:replace="~{layout/base :: headLinks}"></th:block><link rel="stylesheet" th:href="@{/css/clinic.css}"/></head>
+<body><div class="app-shell"><th:block th:replace="~{layout/base :: nav(${user}, 'prescriptions', ${unreadCount})}"></th:block><main id="main" class="page stack">
+  <div class="alert alert-success" th:if="${successMsg}" th:text="${successMsg}"></div><div class="alert alert-error" th:if="${errorMsg}" th:text="${errorMsg}"></div>
+  <header class="page-header"><div><h1>Prescriptions</h1><p>Review medicines, create invoices, and confirm patient handover.</p></div></header>
+  <section class="card"><div class="card-header"><h2 class="card-title">Active prescriptions</h2></div>
+    <div th:if="${prescriptions.isEmpty()}" class="empty-state"><span class="empty-state-symbol"><i class="fas fa-prescription-bottle-medical" aria-hidden="true"></i></span><h3>No active prescriptions</h3><p>Doctor prescriptions appear here after a consultation is saved.</p></div>
+    <div th:if="${!prescriptions.isEmpty()}" class="table-wrap"><table class="table table--cards"><thead><tr><th>Patient and date</th><th>Diagnosis</th><th>Medicines and directions</th><th>Status</th><th>Invoice</th><th>Action</th></tr></thead><tbody>
+      <tr th:each="p : ${prescriptions}"><td data-label="Patient and date"><strong th:text="${p.patientName ?: 'Patient'}">Patient</strong><span class="table-secondary" th:text="${p.appointmentDate}">Date</span></td><td data-label="Diagnosis" th:text="${p.medicalRecord != null ? p.medicalRecord.diagnosis : '—'}">Diagnosis</td><td data-label="Medicines and directions"><div class="prescription-item" th:each="item : ${p.items}"><strong th:text="${item.medicineName ?: 'Medicine #' + item.medicineId}">Medicine</strong><span class="text-muted" th:text="${item.quantity + ' ' + item.medicineUnit + ' · ' + item.dosageInstructions}">Directions</span></div></td><td data-label="Status"><span class="badge" th:text="${p.status}" th:classappend="${p.status.name() == 'READY_FOR_PICKUP'} ? ' badge-confirmed' : ' badge-pending'">Status</span></td>
+        <td data-label="Invoice" th:if="${p.paymentOrder != null}"><strong th:text="${p.paymentOrder.orderCode}">Order</strong><span class="table-secondary numeric" th:text="'Rp ' + ${#numbers.formatDecimal(p.paymentOrder.totalAmount,1,'COMMA',0,'POINT')}">Rp 0</span><span class="badge" th:text="${p.paymentOrder.status}" th:classappend="${p.paymentOrder.status.name() == 'PAID'} ? ' badge-paid' : ' badge-unpaid'">UNPAID</span></td><td data-label="Invoice" th:unless="${p.paymentOrder != null}" class="text-muted">Not created</td>
+        <td data-label="Action" class="action-cell">
+          <div class="stack compact-stack"
+               th:with="attempt=${p.paymentOrder?.latestAttempt},
+                        paymentInProgress=${attempt != null and (attempt.status.name() == 'CREATED' or attempt.status.name() == 'PENDING' or attempt.status.name() == 'PAID')},
+                        cashCandidate=${p.status.name() == 'READY_FOR_PAYMENT' and p.paymentOrder != null and p.paymentOrder.status.name() == 'UNPAID'}">
+            <form th:if="${p.status.name() == 'PENDING' or p.status.name() == 'READY_FOR_PAYMENT'}"
+                  th:action="@{/receptionist/prescriptions/{id}/invoice(id=${p.id})}" method="post">
+              <button class="btn btn-primary btn-sm" type="submit">
+                <i class="fas fa-file-invoice-dollar" aria-hidden="true"></i>
+                <span th:text="${p.paymentOrder != null ? 'Recheck invoice' : 'Check stock and invoice'}">Create invoice</span>
+              </button>
+            </form>
+            <p class="field-hint" th:if="${cashCandidate and paymentInProgress}">Check the online payment status before accepting cash.</p>
+            <form th:if="${cashCandidate and !paymentInProgress}"
+                  th:action="@{/receptionist/prescriptions/{id}/cash(id=${p.id})}" method="post"
+                  data-confirm-title="Complete with cash"
+                  th:attr="data-confirm=|Confirm that you received Rp ${#numbers.formatDecimal(p.paymentOrder.totalAmount,1,'COMMA',0,'POINT')} in cash and handed the medicines to the patient.|">
+              <button class="btn btn-success btn-sm" type="submit">
+                <i class="fas fa-money-bill-wave" aria-hidden="true"></i> Done with cash
+              </button>
+            </form>
+            <form th:if="${p.status.name() == 'READY_FOR_PICKUP'}"
+                  th:action="@{/receptionist/prescriptions/{id}/handover(id=${p.id})}" method="post"
+                  data-confirm="Confirm the prescribed medicine was handed to the patient?">
+              <button class="btn btn-success btn-sm" type="submit">
+                <i class="fas fa-check" aria-hidden="true"></i> Mark handed over
+              </button>
+            </form>
+          </div>
+        </td>
+      </tr>
+    </tbody></table></div>
+  </section>
+</main></div><th:block th:insert="~{layout/base :: scripts}"></th:block></body></html>

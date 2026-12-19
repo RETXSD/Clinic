@@ -193,6 +193,14 @@ public class PaymentOrderDaoImpl implements PaymentOrderDao {
     }
 
     @Override
+    public Optional<PaymentOrder> lockByReference(String type, Integer referenceId) {
+        return jdbc.query("""
+                SELECT po.*, u.name AS patient_name FROM payment_orders po JOIN users u ON u.id=po.patient_id
+                WHERE po.order_type=? AND po.reference_id=? FOR UPDATE
+                """, orderMapper, type, referenceId).stream().findFirst();
+    }
+
+    @Override
     public List<PaymentOrderItem> findItems(Integer orderId) {
         return jdbc.query("SELECT * FROM payment_order_items WHERE order_id=? ORDER BY id", itemMapper, orderId);
     }
@@ -200,6 +208,14 @@ public class PaymentOrderDaoImpl implements PaymentOrderDao {
     @Override
     public Optional<PaymentAttempt> findLatestAttempt(Integer orderId) {
         return jdbc.query("SELECT * FROM payment_attempts WHERE order_id=? ORDER BY id DESC LIMIT 1", attemptMapper, orderId).stream().findFirst();
+    }
+
+    @Override
+    public boolean hasUnresolvedPaymentAttempt(Integer orderId) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS (SELECT 1 FROM payment_attempts
+                               WHERE order_id=? AND status IN ('CREATED','PENDING','PAID'))
+                """, Boolean.class, orderId));
     }
 
     @Override

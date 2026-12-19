@@ -34,7 +34,6 @@ public class ClinicOfferingDaoImpl implements ClinicOfferingDao {
                 .specialization(specialization == null ? null : Specialization.valueOf(specialization))
                 .description(rs.getString("description"))
                 .price(rs.getBigDecimal("price"))
-                .durationMinutes(rs.getInt("duration_minutes"))
                 .active(rs.getBoolean("is_active"))
                 .build();
     };
@@ -44,8 +43,8 @@ public class ClinicOfferingDaoImpl implements ClinicOfferingDao {
         KeyHolder keyHolder = new GeneratedKeyHolder();
         jdbc.update(con -> {
             PreparedStatement ps = con.prepareStatement("""
-                    INSERT INTO clinic_services (code, name, type, specialization, description, price, duration_minutes, is_active)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    INSERT INTO clinic_services (code, name, type, specialization, description, price, is_active)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
                     """, Statement.RETURN_GENERATED_KEYS);
             ps.setString(1, offering.getCode().trim().toUpperCase());
             ps.setString(2, offering.getName().trim());
@@ -54,8 +53,7 @@ public class ClinicOfferingDaoImpl implements ClinicOfferingDao {
             else ps.setString(4, offering.getSpecialization().name());
             ps.setString(5, offering.getDescription());
             ps.setBigDecimal(6, offering.getPrice());
-            ps.setInt(7, offering.getDurationMinutes());
-            ps.setBoolean(8, offering.isActive());
+            ps.setBoolean(7, offering.isActive());
             return ps;
         }, keyHolder);
         offering.setId(keyHolder.getKey().intValue());
@@ -65,11 +63,11 @@ public class ClinicOfferingDaoImpl implements ClinicOfferingDao {
     @Override
     public void update(ClinicOffering offering) {
         jdbc.update("""
-                UPDATE clinic_services SET code=?, name=?, type=?, specialization=?, description=?, price=?, duration_minutes=?
+                UPDATE clinic_services SET code=?, name=?, type=?, specialization=?, description=?, price=?
                 WHERE id=?
                 """, offering.getCode().trim().toUpperCase(), offering.getName().trim(), offering.getType().name(),
                 offering.getSpecialization() == null ? null : offering.getSpecialization().name(),
-                offering.getDescription(), offering.getPrice(), offering.getDurationMinutes(), offering.getId());
+                offering.getDescription(), offering.getPrice(), offering.getId());
     }
 
     @Override

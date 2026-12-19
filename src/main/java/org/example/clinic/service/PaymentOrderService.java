@@ -9,6 +9,8 @@ import org.example.clinic.entity.*;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.http.HttpStatus;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -19,6 +21,7 @@ import java.util.UUID;
 
 @Service
 public class PaymentOrderService {
+    private static final Logger logger = LoggerFactory.getLogger(PaymentOrderService.class);
     // Midtrans transaction status codes: https://docs.midtrans.com/reference/code-statuses.
     private static final Set<String> ACCEPTED_VERIFIED_STATUS_CODES = Set.of("200", "201", "202", "407");
 
@@ -137,14 +140,14 @@ public class PaymentOrderService {
 
     @Transactional
     public PaymentOrder createPrescriptionOrder(Integer prescriptionId, Integer pharmacistId) {
+        PaymentOrder order = orderDao.lockByReference(CommerceOrderType.PRESCRIPTION.name(), prescriptionId)
+                .orElse(null);
         Prescription prescription = prescriptionDao.findById(prescriptionId)
                 .orElseThrow(() -> new IllegalArgumentException("Prescription not found."));
         if (prescription.getStatus() != PrescriptionStatus.PENDING
                 && prescription.getStatus() != PrescriptionStatus.READY_FOR_PAYMENT) {
             throw new IllegalStateException("This prescription is not waiting for a pharmacy order.");
         }
-        PaymentOrder order = orderDao.findByReference(CommerceOrderType.PRESCRIPTION.name(), prescriptionId)
-                .orElse(null);
         if (order != null) {
             if (order.getStatus() == CommerceOrderStatus.PAID) throw new IllegalStateException("This prescription has already been paid.");
             ensureStockReserved(order);
@@ -239,25 +242,43 @@ public class PaymentOrderService {
     }
 
     @Transactional
-    public void handleNotification(MidtransNotification notification) {
+    public NotificationResult handleNotification(MidtransNotification notification) {
         if (notification == null || notification.orderId() == null || notification.statusCode() == null
-                || notification.grossAmount() == null || notification.signatureKey() == null
-                || !midtrans.verifySignature(notification.orderId(), notification.statusCode(),
+                || notification.grossAmount() == null || notification.signatureKey() == null) {
+            throw new NotificationSecurityException(NotificationRejectionReason.MALFORMED,
+                    NotificationAuditOutcome.ERROR, false, "Invalid Midtrans notification signature.");
+        }
+        if (!midtrans.verifySignature(notification.orderId(), notification.statusCode(),
                 notification.grossAmount(), notification.signatureKey())) {
-            throw new SecurityException("Invalid Midtrans notification signature.");
+            throw new NotificationSecurityException(NotificationRejectionReason.INVALID_SIGNATURE,
+                    NotificationAuditOutcome.REJECTED_SIGNATURE, false,
+                    "Invalid Midtrans notification signature.");
         }
         PaymentOrder order = orderDao.findByGatewayOrderId(notification.orderId())
-                .orElseThrow(() -> new IllegalArgumentException("Unknown Midtrans order."));
+                .orElseThrow(() -> new UnknownNotificationOrderException("Unknown Midtrans order."));
         PaymentAttempt attempt = orderDao.findAttemptByGatewayOrderId(notification.orderId())
-                .orElseThrow(() -> new IllegalArgumentException("Unknown payment attempt."));
-        BigDecimal notificationAmount = new BigDecimal(notification.grossAmount());
+                .orElseThrow(() -> new UnknownNotificationOrderException("Unknown payment attempt."));
+        BigDecimal notificationAmount;
+        try {
+            notificationAmount = new BigDecimal(notification.grossAmount());
+        } catch (NumberFormatException exception) {
+            throw new IllegalArgumentException("Malformed Midtrans notification amount.", exception);
+        }
         if (notificationAmount.compareTo(order.getTotalAmount()) != 0) {
-            throw new SecurityException("Midtrans amount does not match the order.");
+            throw new NotificationSecurityException(NotificationRejectionReason.AMOUNT_MISMATCH,
+                    NotificationAuditOutcome.REJECTED_AMOUNT, true,
+                    "Midtrans amount does not match the order.");
         }
 
         JsonNode verified = midtrans.getTransactionStatus(notification.orderId());
-        validateVerifiedStatusResponse(verified, notification.orderId(), order.getTotalAmount(),
-                "Midtrans status does not match the payment order.");
+        try {
+            validateVerifiedStatusResponse(verified, notification.orderId(), order.getTotalAmount(),
+                    "Midtrans status does not match the payment order.");
+        } catch (SecurityException | NumberFormatException | NullPointerException exception) {
+            throw new NotificationSecurityException(verifiedRejectionReason(verified, notification.orderId(),
+                    order.getTotalAmount()), NotificationAuditOutcome.REJECTED_VERIFICATION, true,
+                    exception.getMessage());
+        }
         String status = verified.path("transaction_status").asText("").toLowerCase(Locale.ROOT);
         String fraudStatus = verified.path("fraud_status").asText("");
         String grossAmount = verified.path("gross_amount").asText("");
@@ -274,7 +295,9 @@ public class PaymentOrderService {
 
         PaymentOrder locked = orderDao.lockById(order.getId()).orElseThrow();
         PaymentAttempt currentAttempt = orderDao.findAttemptByGatewayOrderId(notification.orderId()).orElseThrow();
-        if (locked.getStatus() == CommerceOrderStatus.PAID || currentAttempt.getStatus() == PaymentAttemptStatus.PAID) return;
+        if (locked.getStatus() == CommerceOrderStatus.PAID || currentAttempt.getStatus() == PaymentAttemptStatus.PAID) {
+            return new NotificationResult(NotificationDisposition.DUPLICATE, status, locked.getStatus());
+        }
 
         boolean paid = attemptStatus == PaymentAttemptStatus.PAID;
         orderDao.updateAttemptStatus(currentAttempt.getId(), attemptStatus,
@@ -291,6 +314,29 @@ public class PaymentOrderService {
                 handleTerminalAttempt(locked);
             }
         }
+        CommerceOrderStatus resultingStatus = paid ? CommerceOrderStatus.PAID
+                : orderDao.findById(locked.getId()).map(PaymentOrder::getStatus).orElse(locked.getStatus());
+        return new NotificationResult(NotificationDisposition.ACCEPTED, status, resultingStatus);
+    }
+
+    private NotificationRejectionReason verifiedRejectionReason(JsonNode verified, String expectedOrderId,
+                                                                 BigDecimal expectedAmount) {
+        if (verified == null || !verified.isObject()) return NotificationRejectionReason.MALFORMED;
+        if (!expectedOrderId.equals(verified.path("order_id").asText())) {
+            return NotificationRejectionReason.ORDER_ID_MISMATCH;
+        }
+        String statusCode = verified.path("status_code").asText("");
+        if (!ACCEPTED_VERIFIED_STATUS_CODES.contains(statusCode)) return NotificationRejectionReason.BAD_STATUS_CODE;
+        String grossAmount = verified.path("gross_amount").asText("");
+        if (grossAmount.isBlank()) return NotificationRejectionReason.AMOUNT_MISMATCH;
+        try {
+            if (new BigDecimal(grossAmount).compareTo(expectedAmount) != 0) {
+                return NotificationRejectionReason.AMOUNT_MISMATCH;
+            }
+        } catch (NumberFormatException ignored) {
+            return NotificationRejectionReason.MALFORMED;
+        }
+        return NotificationRejectionReason.MALFORMED;
     }
 
     @Transactional
@@ -306,6 +352,37 @@ public class PaymentOrderService {
 
     public List<PaymentOrder> findPatientOrders(Integer patientId) {
         return orderDao.findByPatientId(patientId).stream().map(this::hydrate).toList();
+    }
+
+    @Transactional
+    public void completePrescriptionWithCash(Integer prescriptionId, Integer receptionistId) {
+        // Share the order lock used by online checkout and settlement before checking the current state.
+        PaymentOrder order = orderDao.lockByReference(CommerceOrderType.PRESCRIPTION.name(), prescriptionId)
+                .orElse(null);
+        Prescription prescription = prescriptionDao.findById(prescriptionId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        if (order == null) {
+            throw new IllegalStateException("Create an invoice before recording cash payment.");
+        }
+        if (order.getStatus() == CommerceOrderStatus.PAID) {
+            throw new IllegalStateException("This prescription has already been paid.");
+        }
+        if (order.getStatus() != CommerceOrderStatus.UNPAID
+                || prescription.getStatus() != PrescriptionStatus.READY_FOR_PAYMENT) {
+            throw new IllegalStateException("This prescription is not ready for cash payment.");
+        }
+        if (orderDao.hasUnresolvedPaymentAttempt(order.getId())) {
+            throw new IllegalStateException("An online payment is still active. Check its status before accepting cash.");
+        }
+
+        ensureStockReserved(order);
+        consumeReservedMedicineItems(order.getId());
+        PaymentAttempt cash = orderDao.saveAttempt(PaymentAttempt.builder()
+                .orderId(order.getId()).gatewayOrderId("CASH-" + order.getId())
+                .status(PaymentAttemptStatus.PAID).build());
+        orderDao.updateAttemptStatus(cash.getId(), PaymentAttemptStatus.PAID, null, "cash", order.getTotalAmount(), true);
+        orderDao.updateOrderStatus(order.getId(), CommerceOrderStatus.PAID.name(), true);
+        prescriptionDao.updateStatus(prescriptionId, PrescriptionStatus.DISPENSED, receptionistId);
     }
 
     @Transactional
@@ -412,6 +489,7 @@ public class PaymentOrderService {
             if (order.getStatus() == CommerceOrderStatus.CANCELLED
                     || appointment.getStatus() == AppointmentStatus.CANCELLED) {
                 appointmentChangeService.requestRefundForLatePayment(order, appointment);
+                logger.info("Payment settled after cancellation; orderId={}", order.getId());
                 return;
             }
             if (appointment.getStatus() == AppointmentStatus.APPROVED_AWAITING_PAYMENT) {
@@ -424,11 +502,15 @@ public class PaymentOrderService {
             return;
         }
 
-        for (PaymentOrderItem item : orderDao.findReservedMedicineItems(order.getId())) {
+        consumeReservedMedicineItems(order.getId());
+        prescriptionDao.updateStatus(order.getReferenceId(), PrescriptionStatus.READY_FOR_PICKUP, null);
+    }
+
+    private void consumeReservedMedicineItems(Integer orderId) {
+        for (PaymentOrderItem item : orderDao.findReservedMedicineItems(orderId)) {
             medicineDao.consumeReservedStock(item.getMedicineId(), item.getQuantity());
             orderDao.markItemStockReserved(item.getId(), false);
         }
-        prescriptionDao.updateStatus(order.getReferenceId(), PrescriptionStatus.READY_FOR_PICKUP, null);
     }
 
     private void ensureStockReserved(PaymentOrder order) {
@@ -466,6 +548,52 @@ public class PaymentOrderService {
 
     private String newOrderCode() {
         return "ORD-" + UUID.randomUUID().toString().replace("-", "").substring(0, 32).toUpperCase(Locale.ROOT);
+    }
+
+    public enum NotificationDisposition { ACCEPTED, DUPLICATE }
+
+    public enum NotificationRejectionReason {
+        INVALID_SIGNATURE, UNKNOWN_ORDER, AMOUNT_MISMATCH, ORDER_ID_MISMATCH, BAD_STATUS_CODE, MALFORMED
+    }
+
+    public enum NotificationAuditOutcome {
+        ACCEPTED, DUPLICATE, REJECTED_SIGNATURE, REJECTED_UNKNOWN_ORDER, REJECTED_AMOUNT,
+        REJECTED_VERIFICATION, ERROR
+    }
+
+    public interface NotificationRejection {
+        NotificationRejectionReason reason();
+        NotificationAuditOutcome auditOutcome();
+        boolean signatureValid();
+    }
+
+    public record NotificationResult(NotificationDisposition disposition, String transactionStatus,
+                                     CommerceOrderStatus orderStatus) {}
+
+    public static class NotificationSecurityException extends SecurityException implements NotificationRejection {
+        private final NotificationRejectionReason reason;
+        private final NotificationAuditOutcome auditOutcome;
+        private final boolean signatureValid;
+
+        public NotificationSecurityException(NotificationRejectionReason reason, NotificationAuditOutcome auditOutcome,
+                                             boolean signatureValid, String message) {
+            super(message);
+            this.reason = reason;
+            this.auditOutcome = auditOutcome;
+            this.signatureValid = signatureValid;
+        }
+
+        @Override public NotificationRejectionReason reason() { return reason; }
+        @Override public NotificationAuditOutcome auditOutcome() { return auditOutcome; }
+        @Override public boolean signatureValid() { return signatureValid; }
+    }
+
+    public static class UnknownNotificationOrderException extends IllegalArgumentException
+            implements NotificationRejection {
+        public UnknownNotificationOrderException(String message) { super(message); }
+        @Override public NotificationRejectionReason reason() { return NotificationRejectionReason.UNKNOWN_ORDER; }
+        @Override public NotificationAuditOutcome auditOutcome() { return NotificationAuditOutcome.REJECTED_UNKNOWN_ORDER; }
+        @Override public boolean signatureValid() { return true; }
     }
 
     public record MidtransNotification(

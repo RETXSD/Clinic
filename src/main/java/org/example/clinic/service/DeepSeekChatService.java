@@ -82,6 +82,7 @@ public class DeepSeekChatService {
     private final RestClient restClient;
     private final String apiKey;
     private final String model;
+    private final ClinicAssistantGuide clinicGuide;
 
     public DeepSeekChatService(
             RestClient.Builder restClientBuilder,
@@ -91,6 +92,11 @@ public class DeepSeekChatService {
         this(restClientBuilder, apiKey, baseUrl, model, 10, 60);
     }
 
+    public DeepSeekChatService(RestClient.Builder restClientBuilder, String apiKey, String baseUrl,
+                               String model, int connectTimeoutSeconds, int readTimeoutSeconds) {
+        this(restClientBuilder, apiKey, baseUrl, model, connectTimeoutSeconds, readTimeoutSeconds, null);
+    }
+
     @Autowired
     public DeepSeekChatService(
             RestClient.Builder restClientBuilder,
@@ -98,9 +104,11 @@ public class DeepSeekChatService {
             @Value("${deepseek.base-url:https://api.deepseek.com}") String baseUrl,
             @Value("${deepseek.model:deepseek-flash}") String model,
             @Value("${deepseek.connect-timeout-seconds:10}") int connectTimeoutSeconds,
-            @Value("${deepseek.read-timeout-seconds:60}") int readTimeoutSeconds) {
+            @Value("${deepseek.read-timeout-seconds:60}") int readTimeoutSeconds,
+            ClinicAssistantGuide clinicGuide) {
         this.apiKey = apiKey;
         this.model = model;
+        this.clinicGuide = clinicGuide;
 
         HttpClient httpClient = HttpClient.newBuilder()
                 .connectTimeout(timeout("deepseek.connect-timeout-seconds", connectTimeoutSeconds))
@@ -111,6 +119,7 @@ public class DeepSeekChatService {
                 .baseUrl(baseUrl)
                 .requestFactory(requestFactory)
                 .build();
+        logger.info("DeepSeek configured={} model={}", isConfigured(), safeLogValue(model));
     }
 
     private static Duration timeout(String property, int seconds) {
@@ -120,17 +129,27 @@ public class DeepSeekChatService {
         return Duration.ofSeconds(seconds);
     }
 
+    private static String safeLogValue(String value) {
+        if (value == null) return "unknown";
+        String safe = value.replace('\r', ' ').replace('\n', ' ');
+        return safe.length() <= 80 ? safe : safe.substring(0, 80);
+    }
+
     public boolean isConfigured() {
         return apiKey != null && !apiKey.isBlank();
     }
 
     public AssistantAnswer reply(String message, List<ChatTurn> history) {
+        if (ClinicAssistantGuide.isBookingHelp(message)) {
+            return ClinicAssistantGuide.bookingHelp();
+        }
         if (!isConfigured()) {
             throw new ChatbotNotConfiguredException();
         }
 
         List<Map<String, String>> messages = new ArrayList<>();
-        messages.add(chatMessage("system", SYSTEM_PROMPT));
+        String context = clinicGuide == null ? "" : clinicGuide.context();
+        messages.add(chatMessage("system", SYSTEM_PROMPT + "\n" + context));
 
         if (history != null) {
             int firstTurn = Math.max(0, history.size() - MAX_HISTORY_TURNS);

@@ -21,7 +21,7 @@ public final class RolePermissions {
             Permission.SERVICE_PRICE_EDIT);
 
     private static final Map<Role, Set<Permission>> PERMISSIONS = Map.of(
-            Role.ADMIN, union(ADMINISTRATION, Set.of(Permission.PROFILE_EDIT_OWN)),
+            Role.ADMIN, union(ADMINISTRATION, Set.of(Permission.PROFILE_EDIT_OWN, Permission.PAYMENT_AUDIT_VIEW)),
             Role.RECEPTIONIST, Set.of(
                     Permission.APPOINTMENT_CANCEL_ANY,
                     Permission.QUEUE_MANAGE,

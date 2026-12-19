@@ -2,6 +2,8 @@ package org.example.clinic.config;
 
 import org.example.clinic.security.AccessDeniedAuditLogger;
 import org.example.clinic.service.LoginAttemptService;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.web.servlet.server.CookieSameSiteSupplier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -9,6 +11,7 @@ import org.springframework.security.config.annotation.authentication.configurati
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
@@ -16,8 +19,11 @@ import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.security.web.access.AccessDeniedHandlerImpl;
 import org.springframework.security.web.authentication.AuthenticationSuccessHandler;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.config.Customizer;
+import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter;
 
 import java.time.Clock;
+import java.time.Duration;
 
 /**
  * SecurityConfig — Spring Security configuration.
@@ -28,14 +34,18 @@ import java.time.Clock;
 @EnableMethodSecurity
 public class SecurityConfig {
     private static final String LOGIN_FAILURE_URL = "/login?error=true";
+    private static final String REMEMBER_ME = "remember-me";
+    private static final int REMEMBER_ME_SECONDS = Math.toIntExact(Duration.ofDays(3).toSeconds());
 
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http, LoginAttemptService loginAttemptService,
-                                           AccessDeniedHandler accessDeniedHandler) throws Exception {
+                                           AccessDeniedHandler accessDeniedHandler,
+                                           @Value("${clinic.security.remember-me-key:}") String rememberMeKey,
+                                           @Value("${server.servlet.session.cookie.secure:false}") boolean secureCookie) throws Exception {
         http
             .csrf(csrf -> csrf.ignoringRequestMatchers("/api/midtrans/notifications"))
             .authorizeHttpRequests(auth -> auth
-                .requestMatchers("/", "/login", "/register", "/css/**", "/js/**", "/images/**", "/api/midtrans/notifications").permitAll()
+                .requestMatchers("/", "/login", "/register", "/error/**", "/css/**", "/js/**", "/images/**", "/api/midtrans/notifications").permitAll()
                 .requestMatchers("/admin/**").hasRole("ADMIN")
                 .requestMatchers("/receptionist/**").hasRole("RECEPTIONIST")
                 .requestMatchers("/doctor/**").hasRole("DOCTOR")
@@ -49,6 +59,14 @@ public class SecurityConfig {
                 .failureUrl(LOGIN_FAILURE_URL)
                 .permitAll()
             )
+            .rememberMe(remember -> {
+                remember.rememberMeParameter(REMEMBER_ME)
+                        .rememberMeCookieName(REMEMBER_ME)
+                        .tokenValiditySeconds(REMEMBER_ME_SECONDS);
+                // Spring generates a per-start key when no deployment secret is configured.
+                if (!rememberMeKey.isBlank()) remember.key(rememberMeKey);
+                if (secureCookie) remember.useSecureCookie(true);
+            })
             .logout(logout -> logout
                 .logoutUrl("/logout")
                 .logoutSuccessUrl("/login?logout=true")
@@ -58,12 +76,31 @@ public class SecurityConfig {
             )
             .exceptionHandling(ex -> ex
                 .accessDeniedHandler(accessDeniedHandler)
-            );
+            )
+            .sessionManagement(session -> session
+                .sessionFixation(sessionFixation -> sessionFixation.changeSessionId())
+            )
+            .headers(headers -> {
+                headers.frameOptions(frame -> frame.deny());
+                headers.contentTypeOptions(Customizer.withDefaults());
+                headers.referrerPolicy(referrer -> referrer.policy(
+                        ReferrerPolicyHeaderWriter.ReferrerPolicy.STRICT_ORIGIN_WHEN_CROSS_ORIGIN));
+                headers.permissionsPolicy(policy -> policy.policy(
+                        "camera=(), microphone=(), geolocation=(), payment=()"));
+                headers.httpStrictTransportSecurity(hsts -> hsts
+                        .maxAgeInSeconds(31_536_000)
+                        .includeSubDomains(true));
+            });
 
         http.addFilterBefore(new LoginAttemptFilter(loginAttemptService, LOGIN_FAILURE_URL),
                 UsernamePasswordAuthenticationFilter.class);
 
         return http.build();
+    }
+
+    @Bean
+    public CookieSameSiteSupplier rememberMeSameSite() {
+        return CookieSameSiteSupplier.ofLax().whenHasName(REMEMBER_ME);
     }
 
     @Bean
@@ -95,16 +132,14 @@ public class SecurityConfig {
      */
     @Bean
     public AuthenticationSuccessHandler roleBasedSuccessHandler() {
-        return (request, response, authentication) -> {
-            boolean isAdmin        = authentication.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
-            boolean isReceptionist = authentication.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_RECEPTIONIST"));
-            boolean isDoctor       = authentication.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_DOCTOR"));
+        return (request, response, authentication) -> response.sendRedirect(dashboardPath(authentication));
+    }
 
-            if (isAdmin)             response.sendRedirect("/admin/dashboard");
-            else if (isReceptionist) response.sendRedirect("/receptionist/dashboard");
-            else if (isDoctor)       response.sendRedirect("/doctor/dashboard");
-            else                     response.sendRedirect("/patient/dashboard");
-        };
+    public static String dashboardPath(Authentication authentication) {
+        if (authentication.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"))) return "/admin/dashboard";
+        if (authentication.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_RECEPTIONIST"))) return "/receptionist/dashboard";
+        if (authentication.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_DOCTOR"))) return "/doctor/dashboard";
+        return "/patient/dashboard";
     }
 
     @Bean

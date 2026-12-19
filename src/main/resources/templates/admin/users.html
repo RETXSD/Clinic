@@ -5,65 +5,58 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <meta name="description" content="User Management — ClinicIS"/>
   <title>Users — ClinicIS</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com"/>
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous"/>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet"/>
   <th:block th:replace="~{layout/base :: headLinks}"></th:block>
   <link rel="stylesheet" th:href="@{/css/clinic.css}"/>
 </head>
 <body>
-<div class="app-layout">
-  <th:block th:insert="~{layout/base :: sidebar(${user}, 'users', ${unreadCount})}"></th:block>
-  <div class="main-content">
-    <th:block th:insert="~{layout/base :: topbar('User Management', ${unreadCount})}"></th:block>
-    <main class="page-content">
+<div class="app-shell"><th:block th:replace="~{layout/base :: nav(${user}, 'users', ${unreadCount})}"></th:block><main id="main" class="page">
+    <div class="stack">
 
       <div class="alert alert-success" th:if="${successMsg}" th:text="${successMsg}"></div>
       <div class="alert alert-error"   th:if="${errorMsg}"   th:text="${errorMsg}"></div>
 
       <div class="page-header">
         <div>
-          <h1><i class="las la-users"></i> Users</h1>
+          <h1><i class="fas fa-users"></i> Users</h1>
           <p>Manage all system users and roles</p>
         </div>
         <button class="btn btn-primary"
-                onclick="document.getElementById('addUserModal').classList.add('open')">
-          <i class="las la-plus-circle"></i> Add User
+                data-modal-open="addUserModal">
+          <i class="fas fa-circle-plus"></i> Add User
         </button>
       </div>
 
       <div class="card">
         <div th:if="${users.isEmpty()}" class="empty-state">
-          <div class="empty-state-icon"><i class="las la-users"></i></div>
-          <h3>No users found</h3>
+          <div class="empty-state-symbol"><i class="fas fa-users"></i></div>
+          <h2>No users found</h2>
         </div>
-        <div th:if="${!users.isEmpty()}" class="table-wrapper">
-          <table>
+        <div th:if="${!users.isEmpty()}" class="table-wrap">
+          <table class="table table--cards">
             <thead>
               <tr><th>#</th><th>Name</th><th>Email</th><th>Role</th><th>Created</th><th>Actions</th></tr>
             </thead>
             <tbody>
               <tr th:each="u, i : ${users}">
-                <td th:text="${i.count}" style="color:var(--hd-muted);font-size:12px">1</td>
-                <td>
-                  <div style="display:flex;align-items:center;gap:8px">
-                    <div class="avatar" style="width:28px;height:28px;font-size:11px"
+                <td data-label="#" th:text="${i.count}">1</td>
+                <td data-label="Name">
+                  <div class="person-name">
+                    <div class="person-avatar"
                          th:text="${u.name.substring(0,1).toUpperCase()}">U</div>
-                    <span style="font-weight:500" th:text="${u.name}">—</span>
+                    <span th:text="${u.name}">—</span>
                   </div>
                 </td>
-                <td th:text="${u.email}" style="color:var(--hd-muted)">—</td>
-                <td>
+                <td data-label="Email" th:text="${u.email}">—</td>
+                <td data-label="Role">
                   <span class="badge"
                         th:classappend="'badge-' + ${u.role.name().toLowerCase()}"
                         th:text="${u.role}">PATIENT</span>
                 </td>
-                <td th:text="${u.createdAt}" style="color:var(--hd-muted);font-size:13px">—</td>
-                <td>
-                  <form th:action="@{/admin/users/{id}/delete(id=${u.id})}" method="post"
-                        onsubmit="return confirm('Delete user permanently?')">
+                <td data-label="Created" th:text="${u.createdAt}">—</td>
+                <td data-label="Actions" class="action-cell">
+                  <form th:action="@{/admin/users/{id}/delete(id=${u.id})}" method="post" data-confirm="Delete this user account permanently? This action cannot be undone.">
                     <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
-                    <button class="btn btn-danger btn-sm">Delete</button>
+                    <button class="btn btn-danger btn-icon-only" type="submit" aria-label="Delete user" title="Delete user"><i class="fas fa-trash-can" aria-hidden="true"></i></button>
                   </form>
                 </td>
               </tr>
@@ -74,34 +67,35 @@
 
       <!-- Add User Modal -->
       <div class="modal-overlay" id="addUserModal"
-           onclick="if(event.target===this)this.classList.remove('open')">
+           data-modal-dismiss>
         <div class="modal" role="dialog" aria-modal="true" aria-labelledby="user-modal-title">
-          <div class="modal-title" id="user-modal-title"><i class="las la-plus-circle"></i> Add New User</div>
-          <form th:action="@{/admin/users/create}" method="post">
+          <div class="modal-title" id="user-modal-title"><i class="fas fa-circle-plus"></i> Add New User</div>
+          <form th:action="@{/admin/users/create}" method="post" class="stack form-narrow">
             <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
-            <div class="form-group">
-              <label class="form-label" for="u-name">Full Name</label>
-              <input id="u-name" type="text" name="name" class="form-control"
+            <div class="field">
+              <label class="field-label" for="u-name">Full Name</label>
+              <input id="u-name" type="text" name="name" class="input"
                      required maxlength="100" placeholder="Full name"/>
             </div>
-            <div class="form-group">
-              <label class="form-label" for="u-email">Email</label>
-              <input id="u-email" type="email" name="email" class="form-control"
+            <div class="field">
+              <label class="field-label" for="u-email">Email</label>
+              <input id="u-email" type="email" name="email" class="input"
                      required maxlength="100" placeholder="email@example.com"/>
             </div>
-            <div class="form-group">
-              <label class="form-label" for="u-password">Password</label>
-              <input id="u-password" type="password" name="password" class="form-control" required minlength="8"/>
+            <div class="field">
+              <label class="field-label" for="u-password">Password</label>
+              <input id="u-password" type="password" name="password" class="input" required minlength="8"/>
+              <span class="field-hint">Use at least 8 characters.</span>
             </div>
-            <div class="form-group">
-              <label class="form-label" for="u-role">Role</label>
-              <select id="u-role" name="role" class="form-control" required>
+            <div class="field">
+              <label class="field-label" for="u-role">Role</label>
+              <select id="u-role" name="role" class="select" required>
                 <option th:each="r : ${roles}" th:value="${r}" th:text="${r}">PATIENT</option>
               </select>
             </div>
             <div class="modal-footer">
               <button type="button" class="btn btn-secondary"
-                      onclick="document.getElementById('addUserModal').classList.remove('open')">
+                      data-modal-close="addUserModal">
                 Cancel
               </button>
               <button type="submit" class="btn btn-primary">Create User</button>
@@ -110,8 +104,8 @@
         </div>
       </div>
 
-    </main>
-  </div>
+    </div>
+  </main>
 </div>
 <th:block th:insert="~{layout/base :: scripts}"></th:block>
 </body>

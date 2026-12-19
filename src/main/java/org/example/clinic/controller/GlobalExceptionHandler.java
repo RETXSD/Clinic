@@ -18,6 +18,7 @@ import org.slf4j.LoggerFactory;
 @ControllerAdvice(assignableTypes = {
         AuthController.class,
         AdminController.class,
+        PaymentCallbackAuditController.class,
         ClinicOfferingController.class,
         DoctorController.class,
         PatientController.class,

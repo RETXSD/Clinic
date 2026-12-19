@@ -13,7 +13,9 @@ import javax.sql.DataSource;
 import java.sql.Date;
 import java.sql.PreparedStatement;
 import java.sql.Statement;
+import java.sql.Timestamp;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -150,6 +152,14 @@ public class DoctorScheduleDaoImpl implements DoctorScheduleDao {
                 + "WHERE schedule_id=? AND date>=? AND status NOT IN ('CANCELLED','DONE')",
                 Long.class, scheduleId, Date.valueOf(fromDate));
         return count == null ? 0 : count;
+    }
+
+    @Override
+    public boolean hasOpenRescheduleOffers(Integer scheduleId, LocalDateTime now) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS (SELECT 1 FROM reschedule_offers
+                               WHERE schedule_id=? AND status='OFFERED' AND expires_at>?)
+                """, Boolean.class, scheduleId, Timestamp.valueOf(now)));
     }
 
 }

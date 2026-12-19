@@ -50,6 +50,7 @@ public class ClinicOfferingController {
     }
 
     @GetMapping("/{id}/edit")
+    @PreAuthorize("hasAuthority('PERM_SERVICE_MANAGE')")
     public String editPage(@PathVariable Integer id,
                            @AuthenticationPrincipal UserDetails principal, Model model) {
         User user = userService.findByEmail(principal.getUsername()).orElseThrow();
@@ -71,14 +72,13 @@ public class ClinicOfferingController {
                          @RequestParam(required = false) String specialization,
                          @RequestParam(required = false) String description,
                          @RequestParam BigDecimal price,
-                         @RequestParam Integer durationMinutes,
                          RedirectAttributes redirect) {
         try {
             ClinicOffering offering = offeringService.findById(id)
                     .orElseThrow(() -> new IllegalArgumentException("Service offering not found."));
             AppointmentType serviceType = AppointmentType.valueOf(type);
             Specialization spec = parseSpecialization(specialization);
-            validateOffering(code, name, serviceType, spec, price, durationMinutes);
+            validateOffering(code, name, spec, price);
 
             offering.setCode(code.trim().toUpperCase());
             offering.setName(name.trim());
@@ -86,7 +86,6 @@ public class ClinicOfferingController {
             offering.setSpecialization(spec);
             offering.setDescription(description == null || description.isBlank() ? null : description.trim());
             offering.setPrice(price.setScale(0));
-            offering.setDurationMinutes(durationMinutes);
             offeringService.update(offering);
             redirect.addFlashAttribute("successMsg", "Service updated. Existing appointments keep their saved service and price.");
         } catch (SecurityException | ResponseStatusException ex) {
@@ -103,15 +102,15 @@ public class ClinicOfferingController {
     public String create(@RequestParam String code, @RequestParam String name, @RequestParam String type,
                          @RequestParam(required = false) String specialization,
                          @RequestParam(required = false) String description,
-                         @RequestParam BigDecimal price, @RequestParam(defaultValue = "30") Integer durationMinutes,
+                         @RequestParam BigDecimal price,
                          RedirectAttributes redirect) {
         try {
             AppointmentType serviceType = AppointmentType.valueOf(type);
             Specialization spec = parseSpecialization(specialization);
-            validateOffering(code, name, serviceType, spec, price, durationMinutes);
+            validateOffering(code, name, spec, price);
             offeringService.save(ClinicOffering.builder().code(code).name(name).type(serviceType)
                     .specialization(spec).description(description).price(price.setScale(0))
-                    .durationMinutes(durationMinutes).active(true).build());
+                    .active(true).build());
             redirect.addFlashAttribute("successMsg", "Service offering created.");
         } catch (SecurityException | ResponseStatusException ex) {
             throw ex;
@@ -148,13 +147,11 @@ public class ClinicOfferingController {
         return "redirect:/admin/services";
     }
 
-    private void validateOffering(String code, String name, AppointmentType type, Specialization spec,
-                                  BigDecimal price, Integer duration) {
+    private void validateOffering(String code, String name, Specialization spec, BigDecimal price) {
         if (code == null || !code.trim().matches("[A-Za-z0-9_-]{2,40}")) throw new IllegalArgumentException("Code must use 2–40 letters, numbers, dashes, or underscores.");
         if (name == null || name.isBlank() || name.length() > 150) throw new IllegalArgumentException("Enter a service name (up to 150 characters).");
         if (spec == null) throw new IllegalArgumentException("Choose a specialization for this service offering.");
         if (price == null || price.signum() <= 0 || price.stripTrailingZeros().scale() > 0) throw new IllegalArgumentException("Price must be a whole Rupiah amount greater than zero.");
-        if (duration == null || duration < 10 || duration > 480) throw new IllegalArgumentException("Duration must be between 10 and 480 minutes.");
     }
 
     private Specialization parseSpecialization(String value) {

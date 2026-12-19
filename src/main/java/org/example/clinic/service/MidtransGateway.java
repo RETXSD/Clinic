@@ -11,8 +11,11 @@ import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.math.BigDecimal;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -23,11 +26,13 @@ import java.util.Map;
 
 @Service
 public class MidtransGateway {
+    private static final Logger logger = LoggerFactory.getLogger(MidtransGateway.class);
     private final RestClient snapClient;
     private final RestClient statusClient;
     private final String serverKey;
     private final String publicUrl;
     private final PaymentExpirySettings expirySettings;
+    private final String mode;
 
     public MidtransGateway(RestClient.Builder builder,
                            String serverKey,
@@ -53,6 +58,7 @@ public class MidtransGateway {
             throw new IllegalArgumentException("midtrans.read-timeout-seconds must be at least 1.");
         }
         boolean production = "production".equalsIgnoreCase(mode);
+        this.mode = production ? "production" : "sandbox";
         String defaultSnapBase = production ? "https://app.midtrans.com" : "https://app.sandbox.midtrans.com";
         String defaultApiBase = production ? "https://api.midtrans.com" : "https://api.sandbox.midtrans.com";
         String snapBase = resolveBaseUrl(configuredSnapBaseUrl, defaultSnapBase);
@@ -61,6 +67,8 @@ public class MidtransGateway {
         requestFactory.setReadTimeout(Duration.ofSeconds(readTimeoutSeconds));
         this.snapClient = builder.clone().baseUrl(snapBase).requestFactory(requestFactory).build();
         this.statusClient = builder.clone().baseUrl(apiBase).requestFactory(requestFactory).build();
+        logger.info("Midtrans mode={} serverKeyConfigured={} baseUrl={} statusBaseUrl={}", this.mode,
+                isConfigured(), safeBaseUrl(snapBase), safeBaseUrl(apiBase));
     }
 
     private String resolveBaseUrl(String configuredUrl, String defaultUrl) {
@@ -111,10 +119,12 @@ public class MidtransGateway {
             String token = response == null ? null : response.path("token").asText(null);
             String redirectUrl = response == null ? null : response.path("redirect_url").asText(null);
             if (token == null || token.isBlank() || redirectUrl == null || redirectUrl.isBlank()) {
+                logger.error("Midtrans call createSnap failed ({})", MidtransException.class.getSimpleName());
                 throw new MidtransException("Midtrans did not return a checkout URL.");
             }
             return new SnapResult(token, redirectUrl);
         } catch (RestClientException ex) {
+            logger.error("Midtrans call createSnap failed ({})", ex.getClass().getSimpleName());
             throw new MidtransException("Midtrans checkout could not be created.", ex);
         }
     }
@@ -129,7 +139,19 @@ public class MidtransGateway {
                     .retrieve()
                     .body(JsonNode.class);
         } catch (RestClientException ex) {
+            logger.error("Midtrans call getTransactionStatus failed ({})", ex.getClass().getSimpleName());
             throw new MidtransException("Midtrans status could not be checked.", ex);
+        }
+    }
+
+    public String mode() { return mode; }
+
+    private String safeBaseUrl(String baseUrl) {
+        try {
+            URI uri = URI.create(baseUrl);
+            return new URI(uri.getScheme(), null, uri.getHost(), uri.getPort(), null, null, null).toString();
+        } catch (Exception ignored) {
+            return "configured";
         }
     }
 

@@ -1,118 +1,139 @@
 <!DOCTYPE html>
-<html lang="en" xmlns:th="http://www.thymeleaf.org"
-      xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
 <head>
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <meta name="description" content="Patient Dashboard — ClinicIS"/>
   <title>Dashboard — ClinicIS</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com"/>
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous"/>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet"/>
   <th:block th:replace="~{layout/base :: headLinks}"></th:block>
   <link rel="stylesheet" th:href="@{/css/clinic.css}"/>
 </head>
 <body>
-<div class="app-layout">
-  <th:block th:insert="~{layout/base :: sidebar(${user}, 'dashboard', ${unreadCount})}"></th:block>
-  <div class="main-content">
-    <th:block th:insert="~{layout/base :: topbar('Patient Dashboard', ${unreadCount})}"></th:block>
-    <main class="page-content">
-      <div class="alert alert-success" th:if="${successMsg}" th:text="${successMsg}"></div>
-      <div class="alert alert-error"   th:if="${errorMsg}"   th:text="${errorMsg}"></div>
+<div class="app-shell">
+  <th:block th:replace="~{layout/base :: nav(${user}, 'dashboard', ${unreadCount})}"></th:block>
+  <main id="main" class="page">
+    <div class="stack">
+      <div class="alert alert-success" role="status" th:if="${successMsg}" th:text="${successMsg}"></div>
+      <div class="alert alert-danger" role="alert" th:if="${errorMsg}" th:text="${errorMsg}"></div>
 
-      <div class="page-header">
+      <header class="page-header">
         <div>
-          <h1>Good day, <span th:text="${user.name}">Patient</span> 👋</h1>
-          <p>Here's an overview of your health activity</p>
+          <h1>Good day, <span th:text="${user.name}">Patient</span></h1>
+          <p>Your care and appointment activity at a glance.</p>
         </div>
-        <a th:href="@{/patient/appointments/book}" class="btn btn-primary"><i class="las la-calendar-plus"></i> Book Appointment</a>
-      </div>
-
-      <div class="stats-grid">
-        <div class="stat-card">
-          <div class="stat-icon red"><i class="las la-calendar"></i></div>
-          <div class="stat-info">
-            <h3 th:text="${appointments.size()}">0</h3>
-            <p>Total Appointments</p>
-          </div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-icon green"><i class="las la-check-circle"></i></div>
-          <div class="stat-info">
-            <h3 th:text="${upcomingCount}">0</h3>
-            <p>Upcoming Confirmed</p>
-          </div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-icon blue"><i class="las la-bell"></i></div>
-          <div class="stat-info">
-            <h3 th:text="${unreadCount}">0</h3>
-            <p>Unread Notifications</p>
-          </div>
-        </div>
-      </div>
-
-      <!-- Quick actions -->
-      <div class="grid-3" style="margin-bottom:24px">
-        <a th:href="@{/patient/appointments/book}" class="card" style="padding:20px;text-decoration:none;display:flex;align-items:center;gap:14px;transition:all .15s">
-          <div class="stat-icon red" style="width:44px;height:44px;font-size:20px;flex-shrink:0"><i class="las la-calendar-plus"></i></div>
-          <div>
-            <div style="font-weight:700;color:var(--hd-dark);font-size:14px">Book Appointment</div>
-            <div class="text-muted">Schedule a visit</div>
-          </div>
+        <a th:href="@{/patient/appointments/book}" class="btn btn-primary btn-md">
+          <i class="fas fa-calendar-plus" aria-hidden="true"></i> Book an appointment
         </a>
-        <a th:href="@{/patient/records}" class="card" style="padding:20px;text-decoration:none;display:flex;align-items:center;gap:14px;transition:all .15s">
-          <div class="stat-icon green" style="width:44px;height:44px;font-size:20px;flex-shrink:0"><i class="las la-file-medical"></i></div>
-          <div>
-            <div style="font-weight:700;color:var(--hd-dark);font-size:14px">Medical Records</div>
-            <div class="text-muted">Your consultation history</div>
-          </div>
-        </a>
-        <a th:href="@{/patient/notifications}" class="card" style="padding:20px;text-decoration:none;display:flex;align-items:center;gap:14px;transition:all .15s">
-          <div class="stat-icon blue" style="width:44px;height:44px;font-size:20px;flex-shrink:0"><i class="las la-bell"></i></div>
-          <div>
-            <div style="font-weight:700;color:var(--hd-dark);font-size:14px">Notifications</div>
-            <div class="text-muted" th:text="${unreadCount} + ' unread'">0 unread</div>
-          </div>
-        </a>
-      </div>
+      </header>
 
-      <!-- Recent appointments -->
-      <div class="card">
+      <section class="card next-appointment-card" aria-labelledby="next-appointment-title"
+               th:with="confirmed=${appointments.?[status.name() == 'CONFIRMED']}">
         <div class="card-header">
-          <span class="card-title"><i class="las la-calendar-check"></i> Recent Appointments</span>
-          <a th:href="@{/patient/appointments}" class="btn btn-outline btn-sm">View All →</a>
+          <h2 class="card-title" id="next-appointment-title">Next appointment</h2>
+          <span class="badge badge-confirmed" th:if="${upcomingCount > 0 and !confirmed.isEmpty()}">Confirmed</span>
         </div>
-        <div th:if="${appointments.isEmpty()}" class="empty-state" style="padding:48px">
-          <div class="empty-state-icon"><i class="las la-inbox"></i></div>
-          <h3>No appointments yet</h3>
-          <p>Book your first appointment to get started.</p>
-          <a th:href="@{/patient/appointments/book}" class="btn btn-primary" style="margin-top:16px">Book Now</a>
+        <div class="card-body">
+          <div class="next-appointment-details" th:if="${upcomingCount > 0 and !confirmed.isEmpty()}"
+               th:with="next=${confirmed[upcomingCount - 1]}">
+            <div>
+              <p class="next-appointment-date" th:text="${next.date}">2026-12-20</p>
+              <p class="text-muted" th:text="${next.displayTime}">08:00–09:00</p>
+            </div>
+            <div>
+              <p class="next-appointment-label">Doctor</p>
+              <p class="next-appointment-doctor" th:text="${next.doctorName ?: 'Doctor to be assigned'}">Doctor name</p>
+              <p class="text-muted" th:text="${next.serviceNameSnapshot ?: next.type}">Service</p>
+            </div>
+            <div class="cluster next-appointment-actions">
+              <a th:href="@{/patient/appointments}" class="btn btn-secondary btn-sm">View appointments</a>
+              <a th:href="@{/patient/appointments/book}" class="btn btn-ghost btn-sm">Book another</a>
+            </div>
+          </div>
+          <div class="empty-state next-appointment-empty" th:if="${upcomingCount == 0 or confirmed.isEmpty()}">
+            <div class="empty-state-symbol"><i class="fas fa-calendar-check" aria-hidden="true"></i></div>
+            <h3>No upcoming appointments</h3>
+            <p>Choose a service and find a time that works for you.</p>
+            <a th:href="@{/patient/appointments/book}" class="btn btn-primary btn-md">Book an appointment</a>
+          </div>
         </div>
-        <div th:if="${!appointments.isEmpty()}" class="table-wrapper">
-          <table>
-            <thead>
-              <tr><th>Date</th><th>Time</th><th>Type</th><th>Doctor</th><th>Status</th></tr>
-            </thead>
-            <tbody>
-              <tr th:each="a, i : ${appointments}" th:if="${i.index < 5}">
-                <td th:text="${a.date}">—</td>
-                <td th:text="${a.displayTime}">—</td>
-                <td th:text="${a.type}">—</td>
-                <td th:text="${a.doctorName ?: '—'}">—</td>
-                <td>
-                  <span class="badge"
-                        th:classappend="'badge-' + ${a.status.name().toLowerCase()}"
-                        th:text="${a.displayStatus}">PENDING</span>
+      </section>
+
+      <section class="grid grid-cols-3 patient-stat-grid" aria-label="Appointment summary">
+        <div class="stat-tile">
+          <span class="stat-tile-icon"><i class="fas fa-calendar-check" aria-hidden="true"></i></span>
+          <span class="stat-label">Upcoming confirmed</span>
+          <strong class="stat-value" th:text="${upcomingCount}">0</strong>
+        </div>
+        <div class="stat-tile">
+          <span class="stat-tile-icon"><i class="fas fa-credit-card" aria-hidden="true"></i></span>
+          <span class="stat-label">Awaiting payment</span>
+          <strong class="stat-value" th:text="${#lists.size(appointments.?[status.name() == 'APPROVED_AWAITING_PAYMENT'])}">0</strong>
+        </div>
+        <div class="stat-tile">
+          <span class="stat-tile-icon"><i class="fas fa-bell" aria-hidden="true"></i></span>
+          <span class="stat-label">Unread notifications</span>
+          <strong class="stat-value" th:text="${unreadCount}">0</strong>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="recent-activity-title">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title" id="recent-activity-title">Recent activity</h2>
+            <p class="text-muted">Your latest appointment updates.</p>
+          </div>
+          <a th:href="@{/patient/appointments}" class="btn btn-secondary btn-sm">View all</a>
+        </div>
+        <div class="card-body">
+          <div class="empty-state" th:if="${appointments.isEmpty()}">
+            <div class="empty-state-symbol"><i class="fas fa-inbox" aria-hidden="true"></i></div>
+            <h3>No recent activity</h3>
+            <p>Your appointment updates will appear here.</p>
+          </div>
+          <div class="table-wrap" th:unless="${appointments.isEmpty()}">
+            <table class="table table--cards">
+              <thead><tr><th>Date</th><th>Appointment</th><th>Doctor</th><th>Status</th></tr></thead>
+              <tbody>
+              <tr th:each="a, row : ${appointments}" th:if="${row.index < 5}">
+                <td data-label="Date" th:text="${a.date}">2026-12-20</td>
+                <td data-label="Appointment">
+                  <strong th:text="${a.serviceNameSnapshot ?: a.type}">Service</strong>
+                  <span class="table-secondary" th:text="${a.displayTime}">08:00–09:00</span>
+                </td>
+                <td data-label="Doctor" th:text="${a.doctorName ?: 'Not assigned'}">Doctor name</td>
+                <td data-label="Status">
+                  <span class="badge" th:classappend="|badge-${#strings.toLowerCase(a.status.name())}|"
+                        th:text="${a.displayStatus}">CONFIRMED</span>
                 </td>
               </tr>
-            </tbody>
-          </table>
+              </tbody>
+            </table>
+          </div>
         </div>
-      </div>
-    </main>
-  </div>
+      </section>
+
+      <section class="stack" aria-labelledby="quick-actions-title">
+        <header class="section-heading"><h2 id="quick-actions-title">Quick actions</h2></header>
+        <div class="grid grid-cols-3 quick-action-grid">
+          <a th:href="@{/patient/appointments/book}" class="card quick-action-card">
+            <span class="quick-action-icon"><i class="fas fa-calendar-plus" aria-hidden="true"></i></span>
+            <span><strong>Book an appointment</strong><small>Find a service and available time.</small></span>
+            <i class="fas fa-arrow-right" aria-hidden="true"></i>
+          </a>
+          <a th:href="@{/patient/records}" class="card quick-action-card">
+            <span class="quick-action-icon"><i class="fas fa-file-medical" aria-hidden="true"></i></span>
+            <span><strong>Medical records</strong><small>Review your consultation history.</small></span>
+            <i class="fas fa-arrow-right" aria-hidden="true"></i>
+          </a>
+          <a th:href="@{/patient/assistant}" class="card quick-action-card">
+            <span class="quick-action-icon"><i class="fas fa-robot" aria-hidden="true"></i></span>
+            <span><strong>AI assistant</strong><small>Ask a general health question.</small></span>
+            <i class="fas fa-arrow-right" aria-hidden="true"></i>
+          </a>
+        </div>
+      </section>
+    </div>
+  </main>
 </div>
 <th:block th:insert="~{layout/base :: scripts}"></th:block>
 </body>

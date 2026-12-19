@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Payment callback audit — ClinicIS</title>
+  <th:block th:replace="~{layout/base :: headLinks}"></th:block>
+  <link rel="stylesheet" th:href="@{/css/clinic.css}"/>
+</head>
+<body>
+<div class="app-shell">
+  <th:block th:replace="~{layout/base :: nav(${user}, 'payment-callbacks', ${unreadCount})}"></th:block>
+  <main id="main" class="page">
+    <div class="stack">
+      <header class="page-header"><div><h1>Payment callback audit</h1><p>Latest 100 Midtrans notification outcomes. Sensitive payload values are not stored.</p></div></header>
+      <section class="card" aria-label="Payment callback records">
+        <div class="card-body" th:if="${callbacks.isEmpty()}">
+          <div class="empty-state"><span class="empty-state-symbol"><i class="fas fa-receipt" aria-hidden="true"></i></span><h2>No callbacks recorded</h2><p>Callback audit entries will appear here.</p></div>
+        </div>
+        <div class="table-wrap" th:unless="${callbacks.isEmpty()}">
+          <table class="table table--cards">
+            <thead><tr><th>Received</th><th>Gateway order</th><th>Transaction</th><th>Status code</th><th>Signature</th><th>Outcome</th><th>Remote address</th></tr></thead>
+            <tbody><tr th:each="callback : ${callbacks}">
+              <td data-label="Received" th:text="${callback.receivedAt}">Date and time</td>
+              <td data-label="Gateway order" th:text="${callback.gatewayOrderId ?: '—'}">Order</td>
+              <td data-label="Transaction" th:text="${callback.transactionStatus ?: '—'}">Status</td>
+              <td data-label="Status code" th:text="${callback.statusCode ?: '—'}">Code</td>
+              <td data-label="Signature" th:text="${callback.signatureValid ? 'Yes' : 'No'}">No</td>
+              <td data-label="Outcome"><span class="badge" th:classappend="${callback.outcome == 'ACCEPTED' ? 'badge-confirmed' : (callback.outcome == 'DUPLICATE' ? 'badge-info' : 'badge-cancelled')}" th:text="${callback.outcome}">REJECTED_SIGNATURE</span></td>
+              <td data-label="Remote address" th:text="${callback.remoteAddr ?: '—'}">Address</td>
+            </tr></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </main>
+</div>
+<th:block th:insert="~{layout/base :: scripts}"></th:block>
+</body>
+</html>

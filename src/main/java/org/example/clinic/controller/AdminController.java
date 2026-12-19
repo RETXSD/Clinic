@@ -157,6 +157,7 @@ public class AdminController {
     }
 
     @GetMapping("/doctors/{id}/schedules")
+    @PreAuthorize("hasAuthority('PERM_SCHEDULE_MANAGE')")
     public String doctorSchedules(@PathVariable Integer id,
                                   @AuthenticationPrincipal UserDetails ud,
                                   Model model) {
@@ -172,6 +173,8 @@ public class AdminController {
         model.addAttribute("doctor", doctor);
         model.addAttribute("schedules", schedules);
         model.addAttribute("daysOfWeek", DayOfWeek.values());
+        model.addAttribute("scheduledDays", schedules.stream().map(DoctorSchedule::getDayOfWeek).distinct().toList());
+        model.addAttribute("defaultQuota", DoctorSchedule.DEFAULT_QUOTA);
         model.addAttribute("unreadCount", notificationService.countUnread(user.getId()));
         return "admin/doctor-schedules";
     }
@@ -298,6 +301,51 @@ public class AdminController {
         } catch (Exception exception) {
             log.error("Failed to update quota for schedule {} and doctor {}", scheduleId, id, exception);
             redirect.addFlashAttribute("errorMsg", "Could not update the schedule quota. Please try again.");
+        }
+        return "redirect:/admin/doctors/" + id + "/schedules";
+    }
+
+    @PostMapping("/doctors/{id}/schedules/{scheduleId}/edit")
+    @PreAuthorize("hasAuthority('PERM_SCHEDULE_MANAGE')")
+    public String editDoctorSchedule(@PathVariable Integer id, @PathVariable Integer scheduleId,
+                                     @RequestParam(required = false) String dayOfWeek,
+                                     @RequestParam(required = false) String startTime,
+                                     @RequestParam(required = false) String endTime,
+                                     RedirectAttributes redirect) {
+        try {
+            doctorService.updateScheduleHours(id, scheduleId, parseDayOfWeek(dayOfWeek),
+                    parseTime(startTime, "Start time"), parseTime(endTime, "End time"));
+            redirect.addFlashAttribute("successMsg", "Doctor schedule updated.");
+        } catch (SecurityException | ResponseStatusException exception) {
+            throw exception;
+        } catch (Exception exception) {
+            redirect.addFlashAttribute("errorMsg",
+                    FlashMessages.userMessage(exception, log, "Could not update the schedule. Please try again."));
+        }
+        return "redirect:/admin/doctors/" + id + "/schedules";
+    }
+
+    @PostMapping("/doctors/{id}/schedules/copy")
+    @PreAuthorize("hasAuthority('PERM_SCHEDULE_MANAGE')")
+    public String copyDoctorScheduleHours(@PathVariable Integer id,
+                                          @RequestParam(required = false) String sourceDay,
+                                          @RequestParam(required = false) List<String> destinationDays,
+                                          RedirectAttributes redirect) {
+        try {
+            List<DayOfWeek> days = destinationDays == null ? List.of()
+                    : destinationDays.stream().map(this::parseDayOfWeek).toList();
+            int copied = doctorService.copyScheduleHours(id, parseDayOfWeek(sourceDay), days);
+            String message = switch (copied) {
+                case 0 -> "The selected days already have those hours.";
+                case 1 -> "Copied 1 time range.";
+                default -> "Copied " + copied + " time ranges.";
+            };
+            redirect.addFlashAttribute("successMsg", message);
+        } catch (SecurityException | ResponseStatusException exception) {
+            throw exception;
+        } catch (Exception exception) {
+            redirect.addFlashAttribute("errorMsg",
+                    FlashMessages.userMessage(exception, log, "Could not copy the schedule. Please try again."));
         }
         return "redirect:/admin/doctors/" + id + "/schedules";
     }

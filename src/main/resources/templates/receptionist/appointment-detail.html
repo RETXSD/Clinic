@@ -1,86 +1,12 @@
 <!DOCTYPE html>
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
-<head>
-  <meta charset="UTF-8"/>
-  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-  <meta name="description" content="Doctor appointment details — ClinicIS"/>
-  <title>Doctor Appointments — ClinicIS</title>
-  <th:block th:replace="~{layout/base :: headLinks}"></th:block>
-  <link rel="stylesheet" th:href="@{/css/clinic.css}"/>
-</head>
-<body>
-<div class="app-layout">
-  <th:block th:insert="~{layout/base :: sidebar(${user}, 'appointments', ${unreadCount})}"></th:block>
-  <div class="main-content">
-    <th:block th:insert="~{layout/base :: topbar('Doctor Appointments', ${unreadCount})}"></th:block>
-    <main class="page-content">
-      <div class="page-header">
-        <div>
-          <h1><i class="las la-user-md"></i> <span th:text="${doctor.name}">Doctor</span></h1>
-          <p><span th:text="${doctor.specialization}">GENERAL</span> · Appointments for <span th:text="${queryDate}">2026-11-05</span></p>
-        </div>
-        <a class="btn btn-secondary"
-           th:href="@{/receptionist/appointments(date=${queryDate})}">
-          <i class="las la-arrow-left"></i> Back to doctors
-        </a>
-      </div>
-
-      <div class="card">
-        <div class="card-header">
-          <span class="card-title">Appointment details</span>
-          <span class="badge badge-confirmed" th:text="${appointments.size()} + ' appointment(s)'">0 appointments</span>
-        </div>
-        <div th:if="${appointments.isEmpty()}" class="empty-state" style="padding:56px">
-          <div class="empty-state-icon"><i class="las la-calendar-times"></i></div>
-          <h3>No appointments for this doctor</h3>
-          <p>There are no appointments scheduled for the selected date.</p>
-        </div>
-        <div th:if="${!appointments.isEmpty()}" class="table-wrapper">
-          <table>
-            <thead>
-              <tr><th>#</th><th>Patient</th><th>Service</th><th>Time</th><th>Price</th><th>Status</th><th>Action</th></tr>
-            </thead>
-            <tbody>
-              <tr th:each="a, i : ${appointments}"
-                  th:style="${a.status.name() == 'PENDING_RESCHEDULE'} ? 'background:#fff7ed' : ''">
-                <td class="text-muted" th:text="${i.count}">1</td>
-                <td>
-                  <div class="d-flex">
-                    <div class="avatar" style="width:30px;height:30px;font-size:12px"
-                         th:text="${#strings.substring(a.patientName ?: 'P', 0, 1)}">P</div>
-                    <span th:text="${a.patientName ?: 'Patient #' + a.patientId}">Patient</span>
-                  </div>
-                </td>
-                <td th:text="${a.serviceNameSnapshot ?: a.type}">Service</td>
-                <td th:text="${a.displayTime}">09:00–11:00</td>
-                <td th:text="${a.servicePriceSnapshot != null ? 'Rp ' + #numbers.formatDecimal(a.servicePriceSnapshot,1,'COMMA',0,'POINT') : 'Not configured'}">Rp 0</td>
-                <td><span class="badge"
-                          th:classappend="'badge-' + ${a.status.name().toLowerCase()}"
-                          th:text="${a.displayStatus}">PENDING</span>
-                  <div th:if="${a.status.name() == 'PENDING_RESCHEDULE'}" style="margin-top:4px">
-                    <span class="badge badge-pending">Needs rescheduling</span>
-                    <span class="text-muted" th:text="${hasRescheduleOffers[a.id] ? 'Offers available' : 'No open offers'}">Offers available</span>
-                  </div>
-                </td>
-                <td class="td-actions">
-                  <span th:if="${a.status.name() == 'APPROVED_AWAITING_PAYMENT'}"
-                        class="text-muted">Waiting for payment</span>
-                  <form th:if="${a.status.name() == 'PENDING' or a.status.name() == 'APPROVED_AWAITING_PAYMENT' or a.status.name() == 'CONFIRMED' or a.status.name() == 'PENDING_RESCHEDULE'}"
-                        th:action="@{/receptionist/appointments/{id}/cancel(id=${a.id})}" method="post"
-                        onsubmit="return confirm('Cancel this appointment?')">
-                    <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
-                    <input type="text" name="reason" maxlength="200" placeholder="Reason (optional)" aria-label="Cancellation reason (optional)" class="form-control" style="max-width:180px;margin-bottom:6px"/>
-                    <button class="btn btn-danger btn-sm"><i class="las la-times"></i> Cancel</button>
-                  </form>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </main>
-  </div>
-</div>
-<th:block th:insert="~{layout/base :: scripts}"></th:block>
-</body>
-</html>
+<head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><title>Doctor Appointments — ClinicIS</title><th:block th:replace="~{layout/base :: headLinks}"></th:block><link rel="stylesheet" th:href="@{/css/clinic.css}"/></head>
+<body><div class="app-shell"><th:block th:replace="~{layout/base :: nav(${user}, 'appointments', ${unreadCount})}"></th:block><main id="main" class="page stack">
+  <header class="page-header"><div><h1 th:text="${doctor.name}">Doctor</h1><p><span th:text="${doctor.specialization}">GENERAL</span> · Appointments for <span th:text="${queryDate}">Date</span></p></div><a class="btn btn-secondary" th:href="@{/receptionist/appointments(date=${queryDate})}"><i class="fas fa-arrow-left" aria-hidden="true"></i> Back to appointments</a></header>
+  <section class="card"><div class="card-header"><h2 class="card-title">Appointment details</h2><span class="badge badge-info" th:text="${appointments.size()} + ' appointments'">0</span></div>
+    <div th:if="${appointments.isEmpty()}" class="empty-state"><span class="empty-state-symbol"><i class="fas fa-calendar-xmark" aria-hidden="true"></i></span><h3>No appointments for this doctor</h3><p>There are no appointments for the selected date.</p></div>
+    <div th:if="${!appointments.isEmpty()}" class="table-wrap"><table class="table table--cards"><thead><tr><th>#</th><th>Patient</th><th>Service</th><th>Time</th><th>Price</th><th>Status</th><th>Action</th></tr></thead><tbody>
+      <tr th:each="a, i : ${appointments}" th:classappend="${a.status.name() == 'PENDING_RESCHEDULE'} ? ' appointment-reschedule-highlight'"><td data-label="#" class="numeric" th:text="${i.count}">1</td><td data-label="Patient" th:text="${a.patientName ?: 'Patient #' + a.patientId}">Patient</td><td data-label="Service" th:text="${a.serviceNameSnapshot ?: a.type}">Service</td><td data-label="Time" class="numeric" th:text="${a.displayTime}">Time</td><td data-label="Price" class="numeric" th:text="${a.servicePriceSnapshot != null ? 'Rp ' + #numbers.formatDecimal(a.servicePriceSnapshot,1,'COMMA',0,'POINT') : 'Not configured'}">Rp 0</td><td data-label="Status"><span class="badge" th:classappend="'badge-' + ${a.status.name().toLowerCase()}" th:text="${a.displayStatus}">Status</span><span class="table-secondary" th:if="${a.status.name() == 'PENDING_RESCHEDULE'}" th:text="${hasRescheduleOffers[a.id] ? 'Open offers available' : 'No open offers'}">Offers</span></td><td data-label="Action" class="action-cell"><span th:if="${a.status.name() == 'APPROVED_AWAITING_PAYMENT'}" class="text-muted">Waiting for payment</span><form th:if="${a.status.name() == 'PENDING' or a.status.name() == 'APPROVED_AWAITING_PAYMENT' or a.status.name() == 'CONFIRMED' or a.status.name() == 'PENDING_RESCHEDULE'}" th:action="@{/receptionist/appointments/{id}/cancel(id=${a.id})}" method="post" data-confirm="Cancel this appointment?"><input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/><label class="visually-hidden" th:for="'detail-reason-' + ${a.id}">Cancellation reason</label><input th:id="'detail-reason-' + ${a.id}" type="text" name="reason" maxlength="200" placeholder="Optional reason" aria-label="Cancellation reason" class="input cancellation-reason"/><button class="btn btn-danger btn-icon-only btn-sm" type="submit" aria-label="Cancel appointment" title="Cancel appointment"><i class="fas fa-xmark" aria-hidden="true"></i></button></form></td></tr>
+    </tbody></table></div>
+  </section>
+</main></div><th:block th:insert="~{layout/base :: scripts}"></th:block></body></html>

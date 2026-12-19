@@ -8,8 +8,7 @@ A clinic application built with Spring Boot, Thymeleaf, and MySQL.
 Clinic/
 |-- database/                 # Schema, initial data, and SQL migrations
 |   `-- migrations/
-|-- docs/                     # Design documents, coursework, and examples
-|-- scripts/                  # Helper scripts for project work
+|-- docs/                     # Setup, RBAC, lifecycle, UI, and project documents
 |-- src/
 |   |-- main/
 |   |   |-- java/org/example/clinic/
@@ -80,15 +79,19 @@ By default, the application runs at `http://localhost:8081`. Instructions for th
 
 The role, permission, and resource ownership models are described in [docs/RBAC.md](docs/RBAC.md).
 
-Status appointment, alur pembayaran/refund, efek seat dan queue, serta job reschedule dijelaskan di [docs/APPOINTMENT_LIFECYCLE.md](docs/APPOINTMENT_LIFECYCLE.md).
+Appointment state changes, payment/refund behavior, queue and seat effects, and scheduled rescheduling are described in [docs/APPOINTMENT_LIFECYCLE.md](docs/APPOINTMENT_LIFECYCLE.md).
+
+Shared UI tokens, components, accessibility, and page-shell conventions are described in [docs/UI_GUIDE.md](docs/UI_GUIDE.md).
+
+The page-by-page responsive and accessibility review steps are in [docs/UI_REVIEW_CHECKLIST.md](docs/UI_REVIEW_CHECKLIST.md).
 
 ## Database scripts
 
 - `database/schema.sql` creates the final schema for new installations, including weekly doctor schedules with patient quotas.
-- `database/seed.sql` is prepared for initial data.
-- For an existing database, run the manual migrations once, in order: `002_commerce.sql`, `003_appointment_slots.sql`, `004_specialist_services.sql`, `005_doctor_schedule_slots.sql`, `006_drop_appointment_slots.sql`, `007_queue_number_guard.sql`, then `008_booking_guards.sql`. See [docs/SETUP.md](docs/SETUP.md) for prerequisites and warnings.
+- `database/seed.sql` loads disposable demo accounts, doctor schedules, services, medicines, and example appointment/payment workflows. The shared demo password is `password`; do not load this file in production. See [docs/SETUP.md](docs/SETUP.md) for the demo accounts and refresh behavior.
+- For an existing database, run the manual migrations once, in order, through `012_payment_callbacks.sql`. See [docs/SETUP.md](docs/SETUP.md) for the full list, prerequisites, and warnings.
 
-New installations use `schema.sql` and do not run migrations `003` through `008`. Do not rerun migrations that have already been applied. Migration `006` permanently deletes the clinic-wide slots table; back up the database and run the checks listed in the file header before applying it. Before migration `008`, run the duplicate checks in its header and proceed only if they return no rows.
+New installations use `schema.sql` and do not run migrations `003` through `012`. Do not rerun migrations that have already been applied. Migration `006` permanently deletes the clinic-wide slots table; back up the database and run the checks listed in the file header before applying it. Before migration `008`, run the duplicate checks in its header and proceed only if they return no rows.
 
 Admins configure doctors’ weekly schedules and patient quotas for each time range. Patients choose a service, then select an available date and time range from active doctors who specialize in that service. Availability is shown for each doctor’s schedule on a specific date and accounts for appointments that have not been cancelled.
 

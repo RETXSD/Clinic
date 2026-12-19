@@ -11,176 +11,59 @@
   <link rel="stylesheet" th:href="@{/css/clinic.css}"/>
 </head>
 <body>
-<div class="app-layout">
-  <th:block th:insert="~{layout/base :: sidebar(${user}, 'assistant', ${unreadCount})}"></th:block>
-  <div class="main-content">
-    <th:block th:insert="~{layout/base :: topbar('AI Assistant', ${unreadCount})}"></th:block>
-    <main class="page-content assistant-page">
-      <div class="page-header">
-        <div>
-          <h1><i class="fas fa-robot"></i> AI Health Assistant</h1>
-          <p>Ask about general health information and consultation preparation.</p>
-        </div>
+<div class="app-shell">
+  <th:block th:replace="~{layout/base :: nav(${user}, 'assistant', ${unreadCount})}"></th:block>
+  <main id="main" class="page">
+    <div class="stack assistant-page">
+      <header class="page-header">
+        <div><h1>Clinic Assistant</h1><p>Ask about clinic services, appointments, payments or general health.</p></div>
+        <a class="btn btn-secondary" th:href="@{/patient/appointments/book}">Book an appointment</a>
+      </header>
+
+      <div class="alert alert-warning assistant-config-notice" th:if="${!chatbotConfigured}" role="status">
+        <i class="fas fa-circle-info" aria-hidden="true"></i>
+        Booking instructions are available. Other AI answers are temporarily unavailable.
       </div>
 
-      <div class="assistant-config-notice" th:if="${!chatbotConfigured}" role="status">
-        The assistant is temporarily unavailable. Please try again shortly.
-      </div>
-
-      <section class="assistant-card" aria-label="AI chat">
+      <section class="card assistant-card" aria-label="AI chat">
         <header class="assistant-header">
-          <div class="assistant-avatar"><i class="fas fa-robot"></i></div>
+          <span class="assistant-avatar"><i class="fas fa-robot" aria-hidden="true"></i></span>
           <div class="assistant-title">
             <strong>Clinic Assistant</strong>
-            <span><i class="assistant-online-dot"></i> Ready to help</span>
+            <span th:if="${chatbotConfigured}"><i class="assistant-online-dot" aria-hidden="true"></i> Ready to help</span>
+            <span th:unless="${chatbotConfigured}">Booking help only</span>
           </div>
-          <button id="clear-chat" class="assistant-clear" type="button" title="Start a new conversation">
-            <i class="fas fa-rotate-right"></i><span>Reset chat</span>
+          <button id="clear-chat" class="btn btn-secondary btn-sm assistant-clear" type="button" title="Start a new conversation">
+            <i class="fas fa-rotate-right" aria-hidden="true"></i><span>Reset chat</span>
           </button>
         </header>
 
-        <div id="chat-messages" class="assistant-messages" aria-live="polite" aria-relevant="additions">
+        <div id="chat-messages" class="assistant-messages" role="log" aria-live="polite" aria-relevant="additions">
           <div class="assistant-message assistant-message-bot">
-            <div class="assistant-bubble">Hello, <span th:text="${user.name}">there</span>! I can help answer general health questions and help you prepare for a consultation. What would you like to ask?</div>
+            <div class="assistant-bubble">Hello, <span th:text="${user.name}">there</span>! I can walk you through booking an appointment here.<span th:if="${chatbotConfigured}"> You can also ask about doctors, fees, rescheduling or your visit.</span></div>
             <time>Clinic Assistant</time>
           </div>
         </div>
 
         <div class="assistant-suggestions" aria-label="Example questions">
-          <button type="button" class="assistant-suggestion">What should I prepare before a consultation?</button>
-          <button type="button" class="assistant-suggestion">How should I record my symptoms for a doctor?</button>
-          <button type="button" class="assistant-suggestion">When should I seek emergency care?</button>
+          <button type="button" class="btn btn-secondary btn-sm assistant-suggestion">How do I book an appointment?</button>
+          <button th:if="${chatbotConfigured}" type="button" class="btn btn-secondary btn-sm assistant-suggestion">What services and prices are available?</button>
+          <button th:if="${chatbotConfigured}" type="button" class="btn btn-secondary btn-sm assistant-suggestion">How do I reschedule my visit?</button>
         </div>
 
-        <form id="chat-form" class="assistant-composer">
-          <label class="sr-only" for="chat-input">Write a question</label>
-          <textarea id="chat-input" rows="1" maxlength="1200" placeholder="Write your question…" required></textarea>
-          <button id="send-chat" class="assistant-send" type="submit" aria-label="Send message">
-            <i class="fas fa-arrow-up"></i>
+        <form id="chat-form" class="assistant-composer" th:attr="data-chat-scope=${chatScope}">
+          <label class="visually-hidden" for="chat-input">Write a question</label>
+          <textarea id="chat-input" class="textarea" rows="1" maxlength="1200" placeholder="Write your question…" required></textarea>
+          <button id="send-chat" class="btn btn-primary btn-icon-only assistant-send" type="submit" aria-label="Send message">
+            <i class="fas fa-arrow-up" aria-hidden="true"></i>
           </button>
         </form>
-        <p class="assistant-disclaimer">AI can be inaccurate and does not replace a doctor.</p>
         <p class="assistant-privacy-notice">Messages are processed by an external AI service (DeepSeek). Do not enter your name, ID numbers or other personal details.</p>
+        <p class="assistant-disclaimer">Chat stays in this tab until you refresh this page, reset chat or sign out. AI can be inaccurate and does not replace a doctor.</p>
       </section>
-    </main>
-  </div>
+    </div>
+  </main>
 </div>
 <th:block th:insert="~{layout/base :: scripts}"></th:block>
-<script>
-  (() => {
-    const form = document.getElementById('chat-form');
-    const input = document.getElementById('chat-input');
-    const sendButton = document.getElementById('send-chat');
-    const messages = document.getElementById('chat-messages');
-    const clearButton = document.getElementById('clear-chat');
-    const conversation = [];
-
-    function cleanAssistantText(text) {
-      return String(text)
-        .replace(/\*/g, '')
-        .replace(/\s*—\s*/g, ', ')
-        .replace(/,\s*,+/g, ', ')
-        .replace(/\s+([,.;!?])/g, '$1')
-        .replace(/,\s*([.!?])/g, '$1')
-        .replace(/^,\s*|,\s*$/g, '')
-        .trim();
-    }
-
-    function addMessage(role, text, label, details = {}) {
-      const wrapper = document.createElement('div');
-      wrapper.className = `assistant-message ${role === 'user' ? 'assistant-message-user' : 'assistant-message-bot'}`;
-      if (role === 'assistant' && details.urgency === 'EMERGENCY') {
-        const notice = document.createElement('div');
-        notice.className = 'assistant-emergency-notice';
-        notice.setAttribute('role', 'alert');
-        notice.textContent = 'Emergency: Please seek immediate medical help.';
-        wrapper.appendChild(notice);
-      }
-      const bubble = document.createElement('div');
-      bubble.className = 'assistant-bubble';
-      bubble.textContent = role === 'assistant' ? cleanAssistantText(text) : text;
-      wrapper.appendChild(bubble);
-      const booking = details.suggestedBooking;
-      if (role === 'assistant' && booking && Number.isSafeInteger(booking.offeringId) && booking.offeringId > 0
-          && typeof booking.offeringName === 'string') {
-        const link = document.createElement('a');
-        link.className = 'assistant-booking-link';
-        link.href = `/patient/appointments/book?offeringId=${booking.offeringId}`;
-        link.textContent = `Book: ${booking.offeringName}`;
-        wrapper.appendChild(link);
-      }
-      const caption = document.createElement('time');
-      caption.textContent = label || (role === 'user' ? 'You' : 'Clinic Assistant');
-      wrapper.appendChild(caption);
-      messages.appendChild(wrapper);
-      messages.scrollTop = messages.scrollHeight;
-      return wrapper;
-    }
-
-    async function sendMessage(text) {
-      const message = text.trim();
-      if (!message || sendButton.disabled) return;
-
-      addMessage('user', message);
-      input.value = '';
-      input.style.height = 'auto';
-      sendButton.disabled = true;
-      const pending = addMessage('assistant', 'Preparing an answer…', 'Clinic Assistant');
-      pending.classList.add('assistant-message-pending');
-
-      const csrfToken = document.querySelector('meta[name="csrf-token"]').content;
-      const csrfHeader = document.querySelector('meta[name="csrf-header"]').content;
-      try {
-        const response = await fetch('/patient/api/chat', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            [csrfHeader]: csrfToken
-          },
-          body: JSON.stringify({ message, history: conversation.slice(-8) })
-        });
-        const data = await response.json();
-        pending.remove();
-        if (!response.ok) throw new Error(data.reply || 'The message could not be processed.');
-        const cleanReply = cleanAssistantText(data.reply);
-        addMessage('assistant', cleanReply, undefined, {
-          urgency: data.urgency,
-          suggestedBooking: data.suggestedBooking
-        });
-        conversation.push({ role: 'user', content: message }, { role: 'assistant', content: cleanReply });
-      } catch (error) {
-        pending.remove();
-        addMessage('assistant', error.message || 'There was a connection problem. Please try again.');
-      } finally {
-        sendButton.disabled = false;
-        input.focus();
-      }
-    }
-
-    form.addEventListener('submit', event => {
-      event.preventDefault();
-      sendMessage(input.value);
-    });
-    input.addEventListener('input', () => {
-      input.style.height = 'auto';
-      input.style.height = `${Math.min(input.scrollHeight, 120)}px`;
-    });
-    input.addEventListener('keydown', event => {
-      if (event.key === 'Enter' && !event.shiftKey) {
-        event.preventDefault();
-        form.requestSubmit();
-      }
-    });
-    document.querySelectorAll('.assistant-suggestion').forEach(button => {
-      button.addEventListener('click', () => sendMessage(button.textContent));
-    });
-    clearButton.addEventListener('click', () => {
-      conversation.length = 0;
-      messages.replaceChildren();
-      addMessage('assistant', 'A new conversation has started. What would you like to ask?', 'Clinic Assistant');
-      input.focus();
-    });
-  })();
-</script>
 </body>
 </html>

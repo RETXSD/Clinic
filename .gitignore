@@ -40,3 +40,13 @@ build/
 
 # Local Python environment
 .venv/
+
+# Local coursework, schedule exports, and old design drafts
+/docs/coursework/
+/docs/schedule_render/
+/docs/examples/
+/docs/Clinic_Project_Schedule.docx
+/docs/Clinic Information System project document revised.docx
+/docs/Clinic Information System_L25020001.pdf
+/docs/design/Design-HaloDoc.md
+/docs/design/halodoc-preview.html
